@@ -87,7 +87,7 @@ function defaultLayout(list) {
   // stacked into columns (left to right, each column a vertical stack) to minimise W + D: a squarish, gap-free floor
   // = biggest characters. ponytail: brute force over ≤ 6 projects (2^(n-1) splits × 2^n shapes).
   const pack = (colsOf, cuts) => {
-    let x = 0.8, W = 0, D = 0, colW = 0, y = Y0
+    let x = 1.8, W = 0, D = 0, colW = 0, y = Y0 // 1,5-tile aisle along the left wall: the room door opens onto it
     const pos = zones.map((z, i) => {
       if (i > 0 && cuts >> (i - 1) & 1) { x += colW + AISLE; colW = 0; y = Y0 }
       const { w, d } = dims(z, colsOf[i]), p = { x, y, w, d, cols: colsOf[i] }
@@ -371,6 +371,18 @@ function getLayout() {
 
   const seats = new Map()
   for (const t of items) if (t.type === 'meeting' && !seats.has(t.room)) seats.set(t.room, ft_MEET_SEATS.map(([dx, dy]) => ({ x: t.wx + dx, y: t.wy + dy })))
+  // the room door (left wall) must not sit inside a zone's glass or furniture: slide it along the wall to the
+  // nearest clear 1,2-tile band (agents enter/leave through it)
+  for (const r of rooms) {
+    const busy = (y) => items.some((i) => i.room === r.id && ((i.type === 'glass' && !i.door) || i.type === 'wallSeg' || ft_solid(i)) &&
+      ft_overlap({ wx: r.x, wy: y - 0.6, w: 1.2, d: 1.2 }, i))
+    const y0 = r.door.y
+    for (let k = 0; k < 4 * r.d; k++) {
+      const y = y0 + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.25
+      if (y < r.y + 0.8 || y > r.y + r.d - 0.8) continue
+      if (!busy(y)) { r.door.y = y; break }
+    }
+  }
   const corridors = ft_linkRooms(rooms, ft_3d && O3D.screenRight ? O3D.screenRight() : undefined)
   const blockers = ft_blockers(rooms, items)
   ft_layoutVer++
