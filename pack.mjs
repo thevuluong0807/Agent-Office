@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 execFileSync('node', ['build.mjs'], { stdio: 'inherit' })
 fs.rmSync('dist', { recursive: true, force: true })
-const files = ['orca-plugin.json', 'worker.mjs', 'editor/index.html', 'templates/empty.office', 'README.md']
+const files = ['images/icon.png', 'images/cover.jpg', 'images/office-night.jpg', 'images/office-day.jpg', 'orca-plugin.json', 'worker.mjs', 'editor/index.html', 'templates/empty.office', 'README.md']
 for (const f of files) {
   fs.mkdirSync(`dist/${f.split('/').slice(0, -1).join('/') || '.'}`, { recursive: true })
   fs.copyFileSync(f, `dist/${f}`)

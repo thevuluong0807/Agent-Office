@@ -7,6 +7,25 @@
   "execution": "trusted-worker",
   "description": "Văn phòng ảo 2.5D hiển thị các agent CLI đang làm gì: đọc, sửa, chạy lệnh, chờ duyệt, giao việc cho subagent.",
   "license": "MIT",
+  "icon": "images/icon.png",
+  "cover": {
+    "path": "images/cover.jpg",
+    "alt": "Agentic Office: văn phòng 3D isometric với các agent ngồi bàn"
+  },
+  "screenshots": [
+    {
+      "path": "images/office-night.jpg",
+      "alt": "Văn phòng ban đêm, các agent đang làm việc trong khu kính",
+      "caption": "Ban đêm: bong bóng cho biết agent đang đọc, sửa, chờ duyệt",
+      "theme": "dark"
+    },
+    {
+      "path": "images/office-day.jpg",
+      "alt": "Văn phòng ban ngày với khu project, khu giải trí và pantry",
+      "caption": "Ban ngày: khu project, bida, pantry, lounge",
+      "theme": "light"
+    }
+  ],
   "engines": {
     "orca": ">=1.4.245"
   },
