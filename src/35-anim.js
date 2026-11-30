@@ -263,17 +263,40 @@ function an_buildGrid(L) {
     if (Math.abs(a.x + a.w - b.x) < 0.05) mark(b.x - 0.3, Math.max(a.y, b.y) + 0.2, b.x + 0.3, Math.min(a.y + a.d, b.y + b.d) - 0.2, 0)
     if (Math.abs(a.y + a.d - b.y) < 0.05) mark(Math.max(a.x, b.x) + 0.2, b.y - 0.3, Math.min(a.x + a.w, b.x + b.w) - 0.2, b.y + 0.3, 0)
   }
-  // 10.17: L.blockers (Feature) — dải 0,15 mọi tường, lan can, vách kính, wallSeg người dùng dựng; đã trừ cửa/ô thông → chặn (nới 0,2 cho khớp lưới 0,5)
-  for (const k of L.blockers ?? []) mark(k.x - 0.2, k.y - 0.2, k.x + k.w + 0.2, k.y + k.d + 0.2, 1)
+  // 10.17: L.blockers (Feature) — dải 0,15 mọi tường, lan can, vách kính, wallSeg người dùng dựng; đã trừ cửa/ô thông → chặn ô có tâm sát dải (nới 0,05).
+  // Không nới rộng hơn: nới 0,2 bít hành lang hẹp ~1 ô giữa hai khu kính → cả khu cô lập, A* thất bại, đi thẳng xuyên kính.
+  // Bước đi giữa hai ô cắt qua dải thì bị chặn bằng mặt nạ cạnh (an_grid.e) bên dưới.
+  for (const k of L.blockers ?? []) mark(k.x - 0.05, k.y - 0.05, k.x + k.w + 0.05, k.y + k.d + 0.05, 1)
   // ô thông luôn mở (kể cả khi bị inset phòng che)
   for (const o of ops) o.ax === 'y' ? mark(o.from, o.fixed - 0.3, o.to, o.fixed + 0.3, 0) : mark(o.fixed - 0.3, o.from, o.fixed + 0.3, o.to, 0)
+  // khe cửa kính luôn mở: vách hai bên nới 0,2 làm khe 1 ô còn ~0,6, lưới 0,5 có thể không còn ô trống nào → cả khu bị bít, A* thất bại
+  for (const it of L.items) if (it.door || it.def?.door || doors.has(it.id)) {
+    const cx = it.wx + it.w / 2, cy = it.wy + it.d / 2
+    it.w >= it.d ? mark(it.wx, cy - 0.6, it.wx + it.w, cy + 0.6, 0) : mark(cx - 0.6, it.wy, cx + 0.6, it.wy + it.d, 0)
+  }
+  const bw = b.slice() // chỉ tường/vách: lưới dự phòng khi đồ đạc bít kín đường (lách qua đồ còn hơn xuyên kính)
+  an_walls = L.blockers ?? []
   for (const it of L.items) {
     // 10.11: MỌI item chặn theo footprint thật, trừ đồ đi qua được (def.walk), thảm/đồ phẳng, đồ treo tường/trần, cửa (door)
     const ly = it.def?.layer
     if (it.def?.walk === true || ly === 'flat' || ly === 'wall' || an_NOBLOCK.has(it.type) || it.door || it.def?.door || doors.has(it.id)) continue
     mark(it.wx - an_PAD, it.wy - an_PAD, it.wx + it.w + an_PAD, it.wy + it.d + an_PAD, 1)
   }
-  an_grid = { x0, y0, nx, ny, b }; an_pcache.clear()
+  // mặt nạ cạnh: e[c*9 + (dy+1)*3 + dx+1] = 1 khi bước từ tâm ô c sang ô kề cắt một dải tường/vách (đo chính xác, không qua lưới)
+  const near = Array.from({ length: nx * ny }, () => [])
+  for (const w of an_walls) {
+    for (let j = Math.max(0, Math.floor((w.y - 0.85 - y0) / 0.5)); j <= Math.min(ny - 1, Math.floor((w.y + w.d + 0.85 - y0) / 0.5)); j++)
+      for (let i = Math.max(0, Math.floor((w.x - 0.85 - x0) / 0.5)); i <= Math.min(nx - 1, Math.floor((w.x + w.w + 0.85 - x0) / 0.5)); i++) near[j * nx + i].push(w)
+  }
+  const e = new Uint8Array(nx * ny * 9)
+  for (let c = 0; c < nx * ny; c++) {
+    if (!near[c].length) continue
+    const ci = c % nx, cj = (c / nx) | 0, ax = x0 + (ci + 0.5) * 0.5, ay = y0 + (cj + 0.5) * 0.5
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      if ((dx || dy) && near[c].some((w) => an_segRect(ax, ay, ax + dx * 0.5, ay + dy * 0.5, w))) e[c * 9 + (dy + 1) * 3 + dx + 1] = 1
+    }
+  }
+  an_grid = { x0, y0, nx, ny, b, bw, e }; an_pcache.clear()
   an_doorList.length = 0
   for (const it of L.items) if (it.door) { const alongX = it.w >= it.d; an_doorList.push({ it, cx: it.wx + it.w / 2, cy: it.wy + it.d / 2, nx: alongX ? 0 : 1, ny: alongX ? 1 : 0, half: (alongX ? it.w : it.d) / 2 }) }
   for (const rm of L.rooms) if (rm.door) an_doorList.push({ room: rm.id, cx: rm.door.x - 0.5, cy: rm.door.y, nx: 1, ny: 0, half: 0.6 }) // cửa phòng (tường trái)
@@ -282,20 +305,36 @@ function an_cell(x, y) {
   const G = an_grid, i = Math.floor((x - G.x0) / 0.5), j = Math.floor((y - G.y0) / 0.5)
   return i < 0 || j < 0 || i >= G.nx || j >= G.ny ? -1 : j * G.nx + i
 }
+let an_walls = [] // L.blockers: dải tường/vách kính thật (chưa nới)
+/** Đoạn (ax,ay)→(bx,by) có chạm dải w (nới m, mặc định 0,05 = nửa thân robot mỏng) không — Liang–Barsky. */
+function an_segRect(ax, ay, bx, by, w, m = 0.05) {
+  const dx = bx - ax, dy = by - ay
+  let t0 = 0, t1 = 1
+  for (const [p, q] of [[-dx, ax - (w.x - m)], [dx, w.x + w.w + m - ax], [-dy, ay - (w.y - m)], [dy, w.y + w.d + m - ay]]) {
+    if (p === 0) { if (q < 0) return false; continue }
+    const r = q / p
+    if (p < 0) { if (r > t1) return false; if (r > t0) t0 = r } else { if (r < t0) return false; if (r < t1) t1 = r }
+  }
+  return true
+}
+/** Đoạn thẳng có cắt tường/vách kính không (đo trên dải thật, không qua lưới). */
+// Bỏ qua dải đang chứa điểm xuất phát (vd. cửa phòng nằm đè vách kính): đứng sẵn trong vách thì phải được bước ra.
+function an_crossesWall(x0, y0, x1, y1) { return an_walls.some((w) => !an_segRect(x0, y0, x0, y0, w) && an_segRect(x0, y0, x1, y1, w)) }
 function an_blocked(x, y) { const c = an_cell(x, y); return c < 0 || an_grid.b[c] === 1 }
 function an_los(x0, y0, x1, y1) { // nhìn thẳng được không (bỏ qua ô đầu/cuối: người có thể đang đứng sát đồ)
+  if (an_crossesWall(x0, y0, x1, y1)) return false
   const d = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(d / 0.2), c0 = an_cell(x0, y0), c1 = an_cell(x1, y1)
   for (let k = 1; k < n; k++) { const x = x0 + (x1 - x0) * k / n, y = y0 + (y1 - y0) * k / n, c = an_cell(x, y); if (c !== c0 && c !== c1 && an_blocked(x, y)) return false }
   return true
 }
 // ponytail: open-list quét tuyến tính, đủ cho phòng ≤ ~40×40 ô lưới; đổi sang heap nếu văn phòng rất lớn
-function an_astar(s, t) {
-  const { nx, ny, b } = an_grid, N = nx * ny
+function an_astar(s, t, b = an_grid.b) {
+  const { nx, ny, e } = an_grid, N = nx * ny
   const gs = new Float32Array(N).fill(1e9), from = new Int32Array(N).fill(-1), closed = new Uint8Array(N), open = [s]
   const tx = t % nx, ty = (t / nx) | 0
   const h = (c) => { const dx = Math.abs((c % nx) - tx), dy = Math.abs(((c / nx) | 0) - ty); return Math.max(dx, dy) + 0.414 * Math.min(dx, dy) }
   gs[s] = 0
-  for (let guard = 0; open.length && guard < 6000; guard++) {
+  for (let guard = 0; open.length && guard < 8 * N + 100; guard++) {
     let bi = 0, bf = 1e9
     for (let k = 0; k < open.length; k++) { const f = gs[open[k]] + h(open[k]); if (f < bf) { bf = f; bi = k } }
     const c = open[bi]; open[bi] = open[open.length - 1]; open.pop()
@@ -310,6 +349,7 @@ function an_astar(s, t) {
       const n = y * nx + x
       if ((b[n] && n !== t) || closed[n]) continue
       if (dx && dy && (b[cy * nx + x] || b[y * nx + cx])) continue // không cắt góc đồ đạc
+      if (e[c * 9 + (dy + 1) * 3 + dx + 1]) continue // bước này cắt tường/vách kính
       const ng = gs[c] + (dx && dy ? 1.414 : 1)
       if (ng < gs[n]) { gs[n] = ng; from[n] = c; open.push(n) }
     }
@@ -323,7 +363,7 @@ function an_nearFree(x, y, tx = x, ty = y) { // vòng gần nhất có ô trốn
     let best = null, bd = Infinity
     for (let a = 0; a < 16; a++) {
       const px = x + Math.cos(a * Math.PI / 8) * rad, py = y + Math.sin(a * Math.PI / 8) * rad
-      if (an_blocked(px, py)) continue
+      if (an_blocked(px, py) || an_crossesWall(x, y, px, py)) continue // không chọn ô bên kia vách kính
       const d = Math.hypot(px - tx, py - ty)
       if (d < bd) { bd = d; best = { x: px, y: py } }
     }
@@ -345,7 +385,7 @@ function an_path(x0, y0, x1, y1) {
     if (s >= 0 && t >= 0) {
       if (!an_pcache.has(key)) {
         if (an_pcache.size > 300) an_pcache.clear()
-        const cells = an_astar(s, t), G = an_grid
+        const G = an_grid, cells = an_astar(s, t) ?? an_astar(s, t, G.bw)
         an_pcache.set(key, cells && cells.map((c) => ({ x: G.x0 + ((c % G.nx) + 0.5) * 0.5, y: G.y0 + (((c / G.nx) | 0) + 0.5) * 0.5 })))
       }
       const raw = an_pcache.get(key)
