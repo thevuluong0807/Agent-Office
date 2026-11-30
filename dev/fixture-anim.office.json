@@ -1,0 +1,28 @@
+{
+  "agenticOffice": 1,
+  "config": {
+    "name": "Phòng Animation",
+    "members": ["a1", "a2", "a3", "a4", "a5", "a6", "a7"],
+    "theme": { "floor": "#d8c6a5", "wall": "#8fa3b8", "light": "day" },
+    "mascot": {
+      "a1": { "personality": "grumpy" }, "a2": { "personality": "cheeky" }, "a3": { "personality": "cheerful" },
+      "a4": { "personality": "nerdy" }, "a5": { "personality": "stoic" }, "a6": { "personality": "sleepy" }, "a7": { "personality": "hyper" }
+    }
+  },
+  "live": {
+    "agents": [
+      { "id": "a1", "parent": null, "title": "Cáu kỉnh", "workspace": "W", "agentType": "claude", "state": "working", "outcome": null, "tool": "Edit", "toolInput": "src/a.js" },
+      { "id": "a2", "parent": null, "title": "Cợt nhả", "workspace": "W", "agentType": "codex", "state": "working", "outcome": null, "tool": "Read", "toolInput": "b.md" },
+      { "id": "a3", "parent": null, "title": "Vui vẻ", "workspace": "W", "agentType": "gemini", "state": "working", "outcome": null, "tool": "Bash", "toolInput": "npm test" },
+      { "id": "a4", "parent": null, "title": "Mọt sách", "workspace": "W", "agentType": "claude", "state": "working", "outcome": null, "tool": "Grep", "toolInput": "foo" },
+      { "id": "a5", "parent": null, "title": "Lầm lì", "workspace": "W", "agentType": "claude", "state": "working", "outcome": null, "tool": "Read", "toolInput": "x" },
+      { "id": "a6", "parent": null, "title": "Buồn ngủ", "workspace": "W", "agentType": "other", "state": "waiting", "outcome": null, "tool": null, "toolInput": null },
+      { "id": "a7", "parent": null, "title": "Tăng động", "workspace": "W", "agentType": "claude", "state": "working", "outcome": null, "tool": "WebSearch", "toolInput": "q" },
+      { "id": "a4#s1", "parent": "a4", "title": "Tìm file cấu hình", "workspace": "W", "agentType": "claude", "state": "working", "outcome": null }
+    ],
+    "messages": [
+      { "id": "m0", "type": "status", "from": "a3", "to": "a4", "fromLabel": "a3", "toLabel": "a4", "subject": "Đang chạy test", "thread": "t0", "ageMs": 1500 },
+      { "id": "m1", "type": "question", "from": "a6", "to": "a5", "fromLabel": "a6", "toLabel": "a5", "subject": "Họp nhanh?", "thread": "t1", "ageMs": 40000 }
+    ]
+  }
+}

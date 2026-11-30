@@ -1,0 +1,60 @@
+/* Chủ sở hữu: Feature-Agent. Chỉ bố cục panel Feature; màu/kiểu lấy từ class của Design. */
+#tools { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+#tools .ft-sep { width: 1px; align-self: stretch; margin: 8px 2px; background: var(--orca-border, #555); }
+/* Feature panels: position/size from Design's .panel; only cap height and scroll. */
+#ft-rooms { right: 10px; } /* same side as #detail; size/scroll/narrow layout from .panel */
+#ft-img { top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(360px, calc(100% - 20px)); max-height: calc(100% - 40px); overflow: auto; display: none; z-index: 5; }
+#ft-rooms .row, #detail .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+#ft-rooms .ft-room { padding: 8px 0; border-top: 1px solid var(--orca-border, #555); }
+#ft-rooms input[type=text] { flex: 1; min-width: 0; min-height: 30px; }
+#ft-rooms input[type=number] { width: 48px; min-height: 30px; }
+#tools select, #detail select, #ft-rooms select { min-height: 30px; }
+#c.ft-edit { cursor: crosshair; }
+#c.ft-grab { cursor: grabbing; }
+#tools .btn, #tools .chip { white-space: nowrap; }
+/* bottom floating view bar (filter + zoom): centred, wraps instead of losing buttons */
+#ft-view { left: 50%; right: auto; bottom: 10px; top: auto; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px);
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; padding: 6px; z-index: 2; }
+#ft-view .ft-sep { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--orca-border, #555); }
+#ft-view .chip { white-space: nowrap; }
+
+/* responsive (frame width = iframe viewport, so media queries match the container) */
+@media (max-width: 900px) { #tools .ft-lbl { display: none; } }
+@media (max-width: 560px) {
+  #tools { flex-wrap: wrap; justify-content: center; }
+  #ft-view .chip { padding-inline: 8px; }
+  #ft-view .ft-sep { display: none; }
+}
+/* 3D (PLAN 10): WebGL canvas under the 2D overlay; overlay must be see-through and keep all pointer events */
+#c3d { pointer-events: none; }
+#c3d + #c { background: transparent; }
+/* inventory bar (PLAN 10.7 A / 10.10): one line right under the top bar while arranging (top set from JS) */
+#ft-inv { position: absolute; left: 50%; top: 64px; bottom: auto; transform: translateX(-50%); width: min(980px, calc(100% - 16px));
+  display: none; flex-direction: column; align-items: stretch; gap: 4px; padding: 6px 8px; z-index: 3; }
+body.ft-arranging #ft-inv { display: flex; }
+/* PLAN 10.11: row 1 = items (scrolls), row 2 = small centred category tabs */
+#ft-inv .ft-inv-cats { display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; }
+#ft-inv .ft-inv-cats .chip { font-size: 11.5px; min-height: 26px; padding: 2px 10px; }
+#ft-inv .ft-inv-cats .chip { white-space: nowrap; }
+#ft-inv .ft-inv-list { display: flex; gap: 6px; min-width: 0; overflow-x: auto; overflow-y: hidden; padding-bottom: 4px;
+  scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.28) transparent; cursor: grab; }
+#ft-inv .ft-inv-list::-webkit-scrollbar { height: 4px; }
+#ft-inv .ft-inv-list::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.28); border-radius: 4px; }
+#ft-inv .ft-inv-list::-webkit-scrollbar-track { background: transparent; }
+#ft-inv .ft-tile { position: relative; flex: none; width: 76px; height: 76px; padding: 2px; display: flex; flex-direction: column; align-items: center;
+  justify-content: flex-end; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.05); cursor: grab; user-select: none; }
+#ft-inv .ft-tile:hover { background: rgba(255, 255, 255, 0.12); }
+#ft-inv .ft-tile img { width: 54px; height: 54px; object-fit: contain; pointer-events: none; }
+#ft-inv .ft-tile span { font-size: 10.5px; line-height: 1.1; text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#ft-inv .ft-tile b { position: absolute; top: 3px; right: 5px; font-size: 10px; opacity: 0.75; }
+#ft-inv.ft-drop { outline: 2px dashed rgba(255, 120, 120, 0.8); outline-offset: 2px; }
+@media (max-width: 560px) { #ft-inv .ft-tile { width: 64px; height: 64px; } #ft-inv .ft-tile img { width: 42px; height: 42px; } }
+/* PLAN (user): arrange-mode hint strip just above the bottom bar, ≤ 32 px, replaces the side card */
+#ft-hint { position: absolute; left: 50%; transform: translateX(-50%); bottom: 64px; z-index: 2; display: none; align-items: center;
+  gap: 6px; height: 32px; max-width: calc(100% - 16px); padding: 0 10px; overflow: hidden; white-space: nowrap; font-size: 12px; }
+body.ft-arranging #ft-hint { display: flex; }
+#ft-hint strong { font-weight: 650; margin-right: 2px; overflow: hidden; text-overflow: ellipsis; }
+#ft-hint .chip { min-height: 22px; padding: 1px 8px; font-size: 11px; opacity: 0.75; flex: none; }
+#ft-hint button.chip { opacity: 1; }
+@media (max-width: 560px) { #ft-hint .ft-key:not(:nth-of-type(2)) { display: none; } }
+body.ft-arranging #log { display: none !important; } /* the hint strip sits at the bottom while arranging */

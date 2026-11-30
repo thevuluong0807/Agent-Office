@@ -1,0 +1,14 @@
+{
+  "name": "orca-agentic-office",
+  "private": true,
+  "type": "module",
+  "description": "Agentic Office plugin for Orca — build: node build.mjs, package: node pack.mjs (installs from dist/).",
+  "scripts": {
+    "build": "node build.mjs",
+    "pack": "node pack.mjs",
+    "test": "node worker.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

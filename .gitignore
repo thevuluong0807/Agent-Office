@@ -1,0 +1,20 @@
+# Build output (regenerate with `node pack.mjs`); editor/index.html also embeds the local default bubble pack
+dist/
+editor/index.html
+
+# Reference material and screenshots: not part of the project
+mascot sample/
+dev/out/
+dev/archive/
+*.png
+*.jpg
+*.jpeg
+*.webp
+!vendor/**
+
+# Local default bubble pack, generated from the user's own reference images (see README)
+src/assets/default-bubbles.json
+
+# Misc
+*.tmp
+node_modules/

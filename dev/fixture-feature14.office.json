@@ -1,0 +1,143 @@
+{
+ "agenticOffice": 1,
+ "config": {
+  "name": "Phòng Alpha",
+  "members": [
+   "t1:l1",
+   "t2:l1",
+   "t1:l2",
+   "t2:l2"
+  ],
+  "theme": {
+   "floor": "#3a3e46",
+   "wall": "#2a2e36",
+   "light": "night"
+  }
+ },
+ "live": {
+  "agents": [
+   {
+    "id": "t1:l1",
+    "parent": null,
+    "title": "Tab 1 · l1",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "working",
+    "outcome": null,
+    "tool": "Edit",
+    "toolInput": null,
+    "prompt": "Yêu cầu mẫu số 0",
+    "said": "Câu trả lời mẫu số 0",
+    "since": null,
+    "wsId": "ws-alpha"
+   },
+   {
+    "id": "t1:l2",
+    "parent": null,
+    "title": "Tab 1 · l2",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "working",
+    "outcome": null,
+    "tool": "Edit",
+    "toolInput": null,
+    "prompt": "Yêu cầu mẫu số 0",
+    "said": "Câu trả lời mẫu số 0",
+    "since": null,
+    "wsId": "ws-alpha"
+   },
+   {
+    "id": "t1:l1#a",
+    "parent": "t1:l1",
+    "title": "sub t1a",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "working",
+    "outcome": null,
+    "tool": "Edit",
+    "toolInput": null,
+    "prompt": "Yêu cầu mẫu số 0",
+    "said": "Câu trả lời mẫu số 0",
+    "since": null,
+    "wsId": "ws-alpha"
+   },
+   {
+    "id": "t1:l2#b",
+    "parent": "t1:l2",
+    "title": "sub t1b",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "working",
+    "outcome": null,
+    "tool": "Edit",
+    "toolInput": null,
+    "prompt": "Yêu cầu mẫu số 0",
+    "said": "Câu trả lời mẫu số 0",
+    "since": null,
+    "wsId": "ws-alpha"
+   },
+   {
+    "id": "t2:l1",
+    "parent": null,
+    "title": "Tab 2 · l1",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "working",
+    "outcome": null,
+    "tool": "Edit",
+    "toolInput": null,
+    "prompt": "Yêu cầu mẫu số 0",
+    "said": "Câu trả lời mẫu số 0",
+    "since": null,
+    "wsId": "ws-alpha"
+   },
+   {
+    "id": "t2:l2",
+    "parent": null,
+    "title": "Tab 2 · l2",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "working",
+    "outcome": null,
+    "tool": "Edit",
+    "toolInput": null,
+    "prompt": "Yêu cầu mẫu số 0",
+    "said": "Câu trả lời mẫu số 0",
+    "since": null,
+    "wsId": "ws-alpha"
+   },
+   {
+    "id": "t2:l1#a",
+    "parent": "t2:l1",
+    "title": "sub t2a",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "working",
+    "outcome": null,
+    "tool": "Edit",
+    "toolInput": null,
+    "prompt": "Yêu cầu mẫu số 0",
+    "said": "Câu trả lời mẫu số 0",
+    "since": null,
+    "wsId": "ws-alpha"
+   },
+   {
+    "id": "t2:l2#b",
+    "parent": "t2:l2",
+    "title": "sub t2b",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "working",
+    "outcome": null,
+    "tool": "Edit",
+    "toolInput": null,
+    "prompt": "Yêu cầu mẫu số 0",
+    "said": "Câu trả lời mẫu số 0",
+    "since": null,
+    "wsId": "ws-alpha"
+   }
+  ],
+  "updatedAt": 0,
+  "messages": []
+ }
+}

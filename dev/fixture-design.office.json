@@ -1,0 +1,454 @@
+{
+ "agenticOffice": 1,
+ "config": {
+  "name": "Phòng Design",
+  "members": [
+   "a1",
+   "a2",
+   "a3",
+   "a4",
+   "a5",
+   "a6",
+   "a7",
+   "a8"
+  ],
+  "theme": {
+   "floor": "#d8c6a5",
+   "wall": "#8fa3b8"
+  },
+  "rooms": [
+   {
+    "id": "r1",
+    "name": "Phòng chính",
+    "x": 0,
+    "y": 0,
+    "w": 14,
+    "d": 13,
+    "members": [
+     "a1",
+     "a2",
+     "a3",
+     "a4",
+     "a5",
+     "a6"
+    ]
+   },
+   {
+    "id": "r2",
+    "name": "Lab",
+    "x": 15,
+    "y": 0,
+    "w": 7,
+    "d": 9,
+    "floor": "#c9d6c0",
+    "wall": "#b39ddb",
+    "members": [
+     "a7",
+     "a8"
+    ]
+   }
+  ],
+  "furniture": [
+   {
+    "id": "d1",
+    "type": "desk",
+    "room": "r1",
+    "x": 1,
+    "y": 1.2,
+    "rot": 0,
+    "agent": "a1"
+   },
+   {
+    "id": "d2",
+    "type": "desk",
+    "room": "r1",
+    "x": 5,
+    "y": 1.2,
+    "rot": 0,
+    "agent": "a2"
+   },
+   {
+    "id": "d3",
+    "type": "desk",
+    "room": "r1",
+    "x": 9,
+    "y": 1.2,
+    "rot": 0,
+    "agent": "a3"
+   },
+   {
+    "id": "d4",
+    "type": "desk",
+    "room": "r1",
+    "x": 1,
+    "y": 5,
+    "rot": 0,
+    "agent": "a4"
+   },
+   {
+    "id": "d5",
+    "type": "desk",
+    "room": "r1",
+    "x": 5,
+    "y": 5,
+    "rot": 0,
+    "agent": "a5"
+   },
+   {
+    "id": "d6",
+    "type": "desk",
+    "room": "r1",
+    "x": 9,
+    "y": 5,
+    "rot": 0,
+    "agent": "a6"
+   },
+   {
+    "id": "d7",
+    "type": "desk",
+    "room": "r2",
+    "x": 2,
+    "y": 1.2,
+    "rot": 0,
+    "agent": "a7"
+   },
+   {
+    "id": "d8",
+    "type": "desk",
+    "room": "r2",
+    "x": 2,
+    "y": 5,
+    "rot": 0,
+    "agent": "a8"
+   },
+   {
+    "id": "m1",
+    "type": "meeting",
+    "room": "r1",
+    "x": 5,
+    "y": 9,
+    "rot": 0
+   },
+   {
+    "id": "c1",
+    "type": "coffee",
+    "room": "r1",
+    "x": 12.5,
+    "y": 8.5,
+    "rot": 0
+   },
+   {
+    "id": "p1",
+    "type": "plant",
+    "room": "r1",
+    "x": 0.2,
+    "y": 9.2,
+    "rot": 0
+   },
+   {
+    "id": "p2",
+    "type": "plant",
+    "room": "r1",
+    "x": 12.6,
+    "y": 0.4,
+    "rot": 0
+   },
+   {
+    "id": "s1",
+    "type": "shelf",
+    "room": "r1",
+    "x": 12.3,
+    "y": 2.5,
+    "rot": 1
+   },
+   {
+    "id": "so",
+    "type": "sofa",
+    "room": "r1",
+    "x": 0.6,
+    "y": 11,
+    "rot": 0
+   },
+   {
+    "id": "wb",
+    "type": "whiteboard",
+    "room": "r1",
+    "x": 3,
+    "y": 11.5,
+    "rot": 0
+   },
+   {
+    "id": "l1",
+    "type": "lamp",
+    "room": "r1",
+    "x": 12.8,
+    "y": 11.6,
+    "rot": 0
+   },
+   {
+    "id": "rg",
+    "type": "rug",
+    "room": "r1",
+    "x": 4.5,
+    "y": 8.6,
+    "rot": 0
+   },
+   {
+    "id": "w1",
+    "type": "window",
+    "room": "r1",
+    "x": 4,
+    "y": 0,
+    "rot": 0
+   },
+   {
+    "id": "k1",
+    "type": "clock",
+    "room": "r1",
+    "x": 9.3,
+    "y": 0,
+    "rot": 0
+   },
+   {
+    "id": "ar",
+    "type": "art",
+    "room": "r1",
+    "x": 0,
+    "y": 6,
+    "rot": 1
+   },
+   {
+    "id": "lg",
+    "type": "logo",
+    "room": "r1",
+    "x": 1.2,
+    "y": 0,
+    "rot": 0
+   },
+   {
+    "id": "w2",
+    "type": "window",
+    "room": "r1",
+    "x": 0,
+    "y": 3.5,
+    "rot": 1
+   },
+   {
+    "id": "p3",
+    "type": "plant",
+    "room": "r2",
+    "x": 5.6,
+    "y": 8.8,
+    "rot": 0
+   },
+   {
+    "id": "sh2",
+    "type": "shelf",
+    "room": "r2",
+    "x": 1,
+    "y": 0.2,
+    "rot": 0
+   },
+   {
+    "id": "ar2",
+    "type": "art",
+    "room": "r2",
+    "x": 3.6,
+    "y": 0,
+    "rot": 0
+   }
+  ],
+  "images": {},
+  "mascot": {
+   "a1": {
+    "personality": "cheerful"
+   },
+   "a2": {
+    "personality": "grumpy"
+   },
+   "a3": {
+    "personality": "anxious"
+   },
+   "a4": {
+    "personality": "sad"
+   },
+   "a5": {
+    "personality": "nerdy"
+   },
+   "a6": {
+    "personality": "smug"
+   },
+   "a7": {
+    "personality": "chaotic"
+   },
+   "a8": {
+    "personality": "sleepy"
+   }
+  }
+ },
+ "live": {
+  "agents": [
+   {
+    "id": "a1",
+    "parent": null,
+    "title": "Kiến trúc lõi",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "working",
+    "outcome": null,
+    "tool": "Edit",
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a2",
+    "parent": null,
+    "title": "Kiểm thử API",
+    "workspace": "Alpha",
+    "agentType": "codex",
+    "state": "blocked",
+    "outcome": null,
+    "tool": "Bash",
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a3",
+    "parent": null,
+    "title": "Viết tài liệu",
+    "workspace": "Alpha",
+    "agentType": "gemini",
+    "state": "waiting",
+    "outcome": null,
+    "tool": null,
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a4",
+    "parent": null,
+    "title": "Phân tích log",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "done",
+    "outcome": "failure",
+    "tool": null,
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a5",
+    "parent": null,
+    "title": "Review báo cáo",
+    "workspace": "Alpha",
+    "agentType": "other",
+    "state": "working",
+    "outcome": null,
+    "tool": "Read",
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a6",
+    "parent": null,
+    "title": "Báo cáo",
+    "workspace": "Alpha",
+    "agentType": "codex",
+    "state": "done",
+    "outcome": "success",
+    "tool": null,
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a7",
+    "parent": null,
+    "title": "Tra cứu web",
+    "workspace": "Alpha",
+    "agentType": "gemini",
+    "state": "working",
+    "outcome": null,
+    "tool": "WebSearch",
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a8",
+    "parent": null,
+    "title": "Chạy test",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "working",
+    "outcome": null,
+    "tool": "Bash",
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a1#s1",
+    "parent": "a1",
+    "title": "Grep",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "working",
+    "outcome": null,
+    "tool": "Grep",
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a1#s2",
+    "parent": "a1",
+    "title": "Explore",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "done",
+    "outcome": "success",
+    "tool": null,
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   }
+  ],
+  "messages": [
+   {
+    "id": "1",
+    "type": "question",
+    "from": "a3",
+    "to": "a4",
+    "subject": "Mẫu nào?",
+    "thread": "T1",
+    "ageMs": 3000
+   },
+   {
+    "id": "2",
+    "type": "dispatch",
+    "from": "a1",
+    "to": "a2",
+    "subject": "Đo lại",
+    "thread": "T2",
+    "ageMs": 2000
+   }
+  ],
+  "updatedAt": 1795746236607
+ }
+}

@@ -1,0 +1,52 @@
+{
+  "manifestVersion": 2,
+  "id": "agentic-office",
+  "publisher": "local",
+  "name": "Agentic Office",
+  "version": "0.8.0",
+  "execution": "trusted-worker",
+  "description": "Văn phòng ảo 2.5D hiển thị các agent CLI đang làm gì: đọc, sửa, chạy lệnh, chờ duyệt, giao việc cho subagent.",
+  "license": "MIT",
+  "engines": {
+    "orca": ">=1.4.245"
+  },
+  "main": "worker.mjs",
+  "contributes": {
+    "newFiles": [
+      {
+        "id": "office",
+        "title": "New agentic office",
+        "extension": ".office",
+        "template": "templates/empty.office"
+      }
+    ],
+    "customEditors": [
+      {
+        "id": "office",
+        "title": "Office",
+        "extensions": [
+          ".office"
+        ],
+        "entry": "editor/index.html",
+        "priority": "default",
+        "contentKind": "text"
+      }
+    ],
+    "events": [
+      {
+        "on": "agent.status.changed"
+      }
+    ],
+    "commands": [
+      {
+        "id": "refresh",
+        "title": "Agentic Office: Cập nhật ngay"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "agent:read"
+    }
+  ]
+}

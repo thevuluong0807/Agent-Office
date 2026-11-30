@@ -1,0 +1,209 @@
+{
+ "agenticOffice": 1,
+ "config": {
+  "name": "Phòng Design",
+  "members": [
+   "a1",
+   "a2",
+   "a3",
+   "a4",
+   "a5",
+   "a6",
+   "a7",
+   "a8"
+  ],
+  "theme": {},
+  "images": {},
+  "mascot": {
+   "a1": {
+    "personality": "cheerful"
+   },
+   "a2": {
+    "personality": "grumpy"
+   },
+   "a3": {
+    "personality": "anxious"
+   },
+   "a4": {
+    "personality": "sad"
+   },
+   "a5": {
+    "personality": "nerdy"
+   },
+   "a6": {
+    "personality": "smug"
+   },
+   "a7": {
+    "personality": "chaotic"
+   },
+   "a8": {
+    "personality": "sleepy"
+   }
+  }
+ },
+ "live": {
+  "agents": [
+   {
+    "id": "a1",
+    "parent": null,
+    "title": "Kiến trúc lõi",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "working",
+    "outcome": null,
+    "tool": "Edit",
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a2",
+    "parent": null,
+    "title": "Kiểm thử API",
+    "workspace": "Alpha",
+    "agentType": "codex",
+    "state": "blocked",
+    "outcome": null,
+    "tool": "Bash",
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a3",
+    "parent": null,
+    "title": "Viết tài liệu",
+    "workspace": "Alpha",
+    "agentType": "gemini",
+    "state": "waiting",
+    "outcome": null,
+    "tool": null,
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a4",
+    "parent": null,
+    "title": "Phân tích log",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "done",
+    "outcome": "failure",
+    "tool": null,
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a5",
+    "parent": null,
+    "title": "Review báo cáo",
+    "workspace": "Alpha",
+    "agentType": "other",
+    "state": "working",
+    "outcome": null,
+    "tool": "Read",
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a6",
+    "parent": null,
+    "title": "Báo cáo",
+    "workspace": "Alpha",
+    "agentType": "codex",
+    "state": "done",
+    "outcome": "success",
+    "tool": null,
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a7",
+    "parent": null,
+    "title": "Tra cứu web",
+    "workspace": "Alpha",
+    "agentType": "gemini",
+    "state": "working",
+    "outcome": null,
+    "tool": "WebSearch",
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a8",
+    "parent": null,
+    "title": "Chạy test",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "working",
+    "outcome": null,
+    "tool": "Bash",
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a1#s1",
+    "parent": "a1",
+    "title": "Grep",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "working",
+    "outcome": null,
+    "tool": "Grep",
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a1#s2",
+    "parent": "a1",
+    "title": "Explore",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "done",
+    "outcome": "success",
+    "tool": null,
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   }
+  ],
+  "messages": [
+   {
+    "id": "1",
+    "type": "question",
+    "from": "a3",
+    "to": "a4",
+    "subject": "Mẫu nào?",
+    "thread": "T1",
+    "ageMs": 3000
+   },
+   {
+    "id": "2",
+    "type": "dispatch",
+    "from": "a1",
+    "to": "a2",
+    "subject": "Đo lại",
+    "thread": "T2",
+    "ageMs": 2000
+   }
+  ],
+  "updatedAt": 1795746236607
+ }
+}

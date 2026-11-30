@@ -1,0 +1,461 @@
+{
+ "agenticOffice": 1,
+ "config": {
+  "name": "Phòng Animation",
+  "members": [
+   "a1",
+   "a2",
+   "a3",
+   "a4",
+   "a5",
+   "a6",
+   "a7"
+  ],
+  "theme": {
+   "floor": "#d8c6a5",
+   "wall": "#8fa3b8",
+   "light": "night"
+  },
+  "mascot": {
+   "a1": {
+    "personality": "grumpy"
+   },
+   "a2": {
+    "personality": "cheeky"
+   },
+   "a3": {
+    "personality": "cheerful"
+   },
+   "a4": {
+    "personality": "nerdy"
+   },
+   "a5": {
+    "personality": "stoic"
+   },
+   "a6": {
+    "personality": "sleepy"
+   },
+   "a7": {
+    "personality": "hyper"
+   }
+  },
+  "rooms": [
+   {
+    "id": "r1",
+    "name": "Open space",
+    "x": 0,
+    "y": 0,
+    "w": 17,
+    "d": 11.5,
+    "members": [
+     "a1",
+     "a2",
+     "a3",
+     "a4",
+     "a5",
+     "a6",
+     "a7"
+    ]
+   }
+  ],
+  "furniture": [
+   {
+    "id": "da1",
+    "type": "desk",
+    "room": "r1",
+    "x": 1.0,
+    "y": 1.5,
+    "rot": 0,
+    "agent": "a1"
+   },
+   {
+    "id": "da2",
+    "type": "desk",
+    "room": "r1",
+    "x": 3.3,
+    "y": 1.5,
+    "rot": 0,
+    "agent": "a2"
+   },
+   {
+    "id": "da3",
+    "type": "desk",
+    "room": "r1",
+    "x": 5.6,
+    "y": 1.5,
+    "rot": 0,
+    "agent": "a3"
+   },
+   {
+    "id": "da4",
+    "type": "desk",
+    "room": "r1",
+    "x": 7.8999999999999995,
+    "y": 1.5,
+    "rot": 0,
+    "agent": "a4"
+   },
+   {
+    "id": "da5",
+    "type": "desk",
+    "room": "r1",
+    "x": 1.0,
+    "y": 4.6,
+    "rot": 0,
+    "agent": "a5",
+    "facing": -1
+   },
+   {
+    "id": "da6",
+    "type": "desk",
+    "room": "r1",
+    "x": 3.3,
+    "y": 4.6,
+    "rot": 0,
+    "agent": "a6",
+    "facing": -1
+   },
+   {
+    "id": "da7",
+    "type": "desk",
+    "room": "r1",
+    "x": 5.6,
+    "y": 4.6,
+    "rot": 0,
+    "agent": "a7",
+    "facing": -1
+   },
+   {
+    "id": "z0",
+    "type": "foosball",
+    "room": "r1",
+    "x": 11,
+    "y": 2,
+    "rot": 0
+   },
+   {
+    "id": "z1",
+    "type": "beanbag",
+    "room": "r1",
+    "x": 14,
+    "y": 1,
+    "rot": 0
+   },
+   {
+    "id": "z2",
+    "type": "beanbag",
+    "room": "r1",
+    "x": 15,
+    "y": 2.2,
+    "rot": 0
+   },
+   {
+    "id": "z3",
+    "type": "barCounter",
+    "room": "r1",
+    "x": 11,
+    "y": 6,
+    "rot": 0
+   },
+   {
+    "id": "z4",
+    "type": "espresso",
+    "room": "r1",
+    "x": 13.4,
+    "y": 6.2,
+    "rot": 0
+   },
+   {
+    "id": "z5",
+    "type": "phoneBooth",
+    "room": "r1",
+    "x": 15.2,
+    "y": 6,
+    "rot": 0
+   },
+   {
+    "id": "z6",
+    "type": "glassBoard",
+    "room": "r1",
+    "x": 11,
+    "y": 9.4,
+    "rot": 0
+   },
+   {
+    "id": "z7",
+    "type": "sofa",
+    "room": "r1",
+    "x": 2,
+    "y": 9,
+    "rot": 0
+   },
+   {
+    "id": "z8",
+    "type": "bookshelf",
+    "room": "r1",
+    "x": 6,
+    "y": 10.2,
+    "rot": 0
+   },
+   {
+    "id": "z9",
+    "type": "downlight",
+    "room": "r1",
+    "x": 3,
+    "y": 2.5,
+    "rot": 0
+   },
+   {
+    "id": "z10",
+    "type": "downlight",
+    "room": "r1",
+    "x": 7,
+    "y": 2.5,
+    "rot": 0
+   },
+   {
+    "id": "z11",
+    "type": "trackLight",
+    "room": "r1",
+    "x": 12,
+    "y": 3,
+    "rot": 0
+   },
+   {
+    "id": "z12",
+    "type": "downlight",
+    "room": "r1",
+    "x": 12,
+    "y": 7,
+    "rot": 0
+   },
+   {
+    "id": "z13",
+    "type": "plant",
+    "room": "r1",
+    "x": 0.3,
+    "y": 10.5,
+    "rot": 0
+   },
+   {
+    "id": "gz0",
+    "type": "glass",
+    "room": "r1",
+    "x": 0,
+    "y": 3.45,
+    "rot": 0
+   },
+   {
+    "id": "gz1",
+    "type": "glass",
+    "room": "r1",
+    "x": 1,
+    "y": 3.45,
+    "rot": 0
+   },
+   {
+    "id": "gz2",
+    "type": "glass",
+    "room": "r1",
+    "x": 2,
+    "y": 3.45,
+    "rot": 0
+   },
+   {
+    "id": "gz3",
+    "type": "glass",
+    "room": "r1",
+    "x": 3,
+    "y": 3.45,
+    "rot": 0
+   },
+   {
+    "id": "gz4",
+    "type": "glass",
+    "room": "r1",
+    "x": 4,
+    "y": 3.45,
+    "rot": 0,
+    "door": true
+   },
+   {
+    "id": "gz5",
+    "type": "glass",
+    "room": "r1",
+    "x": 5,
+    "y": 3.45,
+    "rot": 0
+   },
+   {
+    "id": "gz6",
+    "type": "glass",
+    "room": "r1",
+    "x": 6,
+    "y": 3.45,
+    "rot": 0
+   },
+   {
+    "id": "gz7",
+    "type": "glass",
+    "room": "r1",
+    "x": 7,
+    "y": 3.45,
+    "rot": 0
+   },
+   {
+    "id": "gz8",
+    "type": "glass",
+    "room": "r1",
+    "x": 8,
+    "y": 3.45,
+    "rot": 0
+   },
+   {
+    "id": "gz9",
+    "type": "glass",
+    "room": "r1",
+    "x": 9,
+    "y": 3.45,
+    "rot": 0
+   },
+   {
+    "id": "gy0",
+    "type": "glass",
+    "room": "r1",
+    "x": 10,
+    "y": 0.45,
+    "rot": 1
+   },
+   {
+    "id": "gy1",
+    "type": "glass",
+    "room": "r1",
+    "x": 10,
+    "y": 1.45,
+    "rot": 1
+   },
+   {
+    "id": "gy2",
+    "type": "glass",
+    "room": "r1",
+    "x": 10,
+    "y": 2.45,
+    "rot": 1
+   }
+  ]
+ },
+ "live": {
+  "agents": [
+   {
+    "id": "a1",
+    "parent": null,
+    "title": "Cáu kỉnh",
+    "workspace": "W",
+    "agentType": "claude",
+    "state": "working",
+    "outcome": null,
+    "tool": "Edit",
+    "toolInput": "src/a.js"
+   },
+   {
+    "id": "a2",
+    "parent": null,
+    "title": "Cợt nhả",
+    "workspace": "W",
+    "agentType": "codex",
+    "state": "working",
+    "outcome": null,
+    "tool": "Read",
+    "toolInput": "b.md"
+   },
+   {
+    "id": "a3",
+    "parent": null,
+    "title": "Vui vẻ",
+    "workspace": "W",
+    "agentType": "gemini",
+    "state": "working",
+    "outcome": null,
+    "tool": "Bash",
+    "toolInput": "npm test"
+   },
+   {
+    "id": "a4",
+    "parent": null,
+    "title": "Mọt sách",
+    "workspace": "W",
+    "agentType": "claude",
+    "state": "working",
+    "outcome": null,
+    "tool": "Grep",
+    "toolInput": "foo"
+   },
+   {
+    "id": "a5",
+    "parent": null,
+    "title": "Lầm lì",
+    "workspace": "W",
+    "agentType": "claude",
+    "state": "working",
+    "outcome": null,
+    "tool": "Read",
+    "toolInput": "x"
+   },
+   {
+    "id": "a6",
+    "parent": null,
+    "title": "Buồn ngủ",
+    "workspace": "W",
+    "agentType": "other",
+    "state": "waiting",
+    "outcome": null,
+    "tool": null,
+    "toolInput": null
+   },
+   {
+    "id": "a7",
+    "parent": null,
+    "title": "Tăng động",
+    "workspace": "W",
+    "agentType": "claude",
+    "state": "working",
+    "outcome": null,
+    "tool": "WebSearch",
+    "toolInput": "q"
+   },
+   {
+    "id": "a4#s1",
+    "parent": "a4",
+    "title": "Tìm file cấu hình",
+    "workspace": "W",
+    "agentType": "claude",
+    "state": "working",
+    "outcome": null
+   }
+  ],
+  "messages": [
+   {
+    "id": "m0",
+    "type": "status",
+    "from": "a3",
+    "to": "a4",
+    "fromLabel": "a3",
+    "toLabel": "a4",
+    "subject": "Đang chạy test",
+    "thread": "t0",
+    "ageMs": 1500
+   },
+   {
+    "id": "m1",
+    "type": "question",
+    "from": "a6",
+    "to": "a5",
+    "fromLabel": "a6",
+    "toLabel": "a5",
+    "subject": "Họp nhanh?",
+    "thread": "t1",
+    "ageMs": 40000
+   }
+  ]
+ }
+}

@@ -1,0 +1,163 @@
+{
+  "agenticOffice": 1,
+  "config": {
+    "name": "Phòng Alpha",
+    "members": [
+      "p0",
+      "p1",
+      "p2",
+      "p3",
+      "p4",
+      "p5"
+    ],
+    "theme": {
+      "floor": "#d8c6a5",
+      "wall": "#8fa3b8"
+    }
+  },
+  "live": {
+    "agents": [
+      {
+        "id": "p0",
+        "parent": null,
+        "title": "Viết tài liệu Alpha",
+        "workspace": "Alpha",
+        "agentType": "claude",
+        "state": "working",
+        "outcome": null,
+        "tool": "Edit",
+        "toolInput": null,
+        "prompt": "Yêu cầu mẫu số 0",
+        "said": "Câu trả lời mẫu số 0",
+        "since": null
+      },
+      {
+        "id": "p1",
+        "parent": null,
+        "title": "Kiểm thử API",
+        "workspace": "Alpha",
+        "agentType": "claude",
+        "state": "blocked",
+        "outcome": null,
+        "tool": "Bash",
+        "toolInput": "npm test",
+        "prompt": "Yêu cầu mẫu số 1",
+        "said": "Câu trả lời mẫu số 1",
+        "since": null
+      },
+      {
+        "id": "p2",
+        "parent": null,
+        "title": "Báo cáo T11",
+        "workspace": "Báo cáo",
+        "agentType": "claude",
+        "state": "waiting",
+        "outcome": null,
+        "tool": null,
+        "toolInput": null,
+        "prompt": "Yêu cầu mẫu số 2",
+        "said": "Câu trả lời mẫu số 2",
+        "since": null
+      },
+      {
+        "id": "p3",
+        "parent": null,
+        "title": "Review báo cáo",
+        "workspace": "Beta",
+        "agentType": "claude",
+        "state": "done",
+        "outcome": "failure",
+        "tool": null,
+        "toolInput": null,
+        "prompt": "Yêu cầu mẫu số 3",
+        "said": "Câu trả lời mẫu số 3",
+        "since": null
+      },
+      {
+        "id": "p4",
+        "parent": null,
+        "title": "Phân tích log",
+        "workspace": "Beta",
+        "agentType": "claude",
+        "state": "working",
+        "outcome": null,
+        "tool": "Read",
+        "toolInput": null,
+        "prompt": "Yêu cầu mẫu số 4",
+        "said": "Câu trả lời mẫu số 4",
+        "since": null
+      },
+      {
+        "id": "p5",
+        "parent": null,
+        "title": "Kiến trúc Orca",
+        "workspace": "Tài liệu",
+        "agentType": "claude",
+        "state": "done",
+        "outcome": "success",
+        "tool": null,
+        "toolInput": null,
+        "prompt": "Yêu cầu mẫu số 5",
+        "said": "Câu trả lời mẫu số 5",
+        "since": null
+      },
+      {
+        "id": "p0:s1",
+        "parent": "p0",
+        "title": "Explore",
+        "workspace": "Alpha",
+        "state": "working",
+        "tool": "Grep"
+      },
+      {
+        "id": "p0:s2",
+        "parent": "p0",
+        "title": "Plan",
+        "workspace": "Alpha",
+        "state": "done",
+        "outcome": "success"
+      }
+    ],
+    "updatedAt": 0,
+    "messages": [
+      {
+        "id": "1",
+        "type": "question",
+        "from": "p2",
+        "to": "p3",
+        "subject": "Dùng mẫu báo cáo nào?",
+        "thread": "T1",
+        "ageMs": 40000
+      },
+      {
+        "id": "2",
+        "type": "status",
+        "from": "p3",
+        "to": "p2",
+        "subject": "Mẫu số 3",
+        "thread": "T1",
+        "ageMs": 20000
+      },
+      {
+        "id": "3",
+        "type": "dispatch",
+        "from": null,
+        "fromLabel": "run:abc",
+        "to": "p0",
+        "subject": "Viết chương 2",
+        "thread": "T2",
+        "ageMs": 1500
+      },
+      {
+        "id": "4",
+        "type": "worker_done",
+        "from": "p4",
+        "to": "p1",
+        "subject": "Đã xong phần kiểm thử",
+        "thread": "T3",
+        "ageMs": 3000
+      }
+    ]
+  }
+}
+

@@ -1,0 +1,521 @@
+{
+ "agenticOffice": 1,
+ "config": {
+  "name": "Phòng Design",
+  "members": [
+   "a1",
+   "a2",
+   "a3",
+   "a4",
+   "a5",
+   "a6"
+  ],
+  "theme": {
+   "floor": "#d8c6a5",
+   "wall": "#8fa3b8"
+  },
+  "rooms": [
+   {
+    "id": "r1",
+    "name": "Studio",
+    "x": 0,
+    "y": 0,
+    "w": 18,
+    "d": 13,
+    "members": [
+     "a1",
+     "a2",
+     "a3",
+     "a4",
+     "a5",
+     "a6"
+    ]
+   }
+  ],
+  "furniture": [
+   {
+    "id": "d1",
+    "type": "desk",
+    "room": "r1",
+    "x": 6,
+    "y": 4.6,
+    "rot": 0,
+    "agent": "a1",
+    "facing": -1
+   },
+   {
+    "id": "d2",
+    "type": "desk",
+    "room": "r1",
+    "x": 8,
+    "y": 4.6,
+    "rot": 0,
+    "agent": "a2",
+    "facing": -1
+   },
+   {
+    "id": "p1",
+    "type": "partition",
+    "room": "r1",
+    "x": 6,
+    "y": 5.55,
+    "rot": 0
+   },
+   {
+    "id": "p2",
+    "type": "partition",
+    "room": "r1",
+    "x": 8,
+    "y": 5.55,
+    "rot": 0
+   },
+   {
+    "id": "d3",
+    "type": "desk",
+    "room": "r1",
+    "x": 6,
+    "y": 5.7,
+    "rot": 0,
+    "agent": "a3"
+   },
+   {
+    "id": "d4",
+    "type": "desk",
+    "room": "r1",
+    "x": 8,
+    "y": 5.7,
+    "rot": 0,
+    "agent": "a4"
+   },
+   {
+    "id": "d5",
+    "type": "desk",
+    "room": "r1",
+    "x": 11.5,
+    "y": 4.6,
+    "rot": 0,
+    "agent": "a5",
+    "facing": -1
+   },
+   {
+    "id": "d6",
+    "type": "desk",
+    "room": "r1",
+    "x": 11.5,
+    "y": 5.7,
+    "rot": 0,
+    "agent": "a6"
+   },
+   {
+    "id": "p3",
+    "type": "partition",
+    "room": "r1",
+    "x": 11.5,
+    "y": 5.55,
+    "rot": 0
+   },
+   {
+    "id": "hs1",
+    "type": "hangingSign",
+    "room": "r1",
+    "x": 7,
+    "y": 5.1,
+    "rot": 0,
+    "text": "Orca Core",
+    "tint": "#8fb4ff"
+   },
+   {
+    "id": "hs2",
+    "type": "hangingSign",
+    "room": "r1",
+    "x": 11.7,
+    "y": 5.1,
+    "rot": 0,
+    "text": "Docs",
+    "tint": "#e9a46a"
+   },
+   {
+    "id": "tl1",
+    "type": "trackLight",
+    "room": "r1",
+    "x": 6.5,
+    "y": 5.2,
+    "rot": 0
+   },
+   {
+    "id": "tl2",
+    "type": "trackLight",
+    "room": "r1",
+    "x": 11.5,
+    "y": 5.2,
+    "rot": 0
+   },
+   {
+    "id": "dl1",
+    "type": "downlight",
+    "room": "r1",
+    "x": 2.5,
+    "y": 9.5,
+    "rot": 0
+   },
+   {
+    "id": "dl2",
+    "type": "downlight",
+    "room": "r1",
+    "x": 15,
+    "y": 9.5,
+    "rot": 0
+   },
+   {
+    "id": "dl3",
+    "type": "downlight",
+    "room": "r1",
+    "x": 9,
+    "y": 10.5,
+    "rot": 0
+   },
+   {
+    "id": "rg1",
+    "type": "rug",
+    "room": "r1",
+    "x": 0.8,
+    "y": 8,
+    "rot": 0,
+    "tint": "#5a5f6b"
+   },
+   {
+    "id": "gb",
+    "type": "glassBoard",
+    "room": "r1",
+    "x": 0.9,
+    "y": 7.4,
+    "rot": 0
+   },
+   {
+    "id": "bb1",
+    "type": "beanbag",
+    "room": "r1",
+    "x": 1.2,
+    "y": 9.2,
+    "rot": 0
+   },
+   {
+    "id": "bb2",
+    "type": "beanbag",
+    "room": "r1",
+    "x": 2.6,
+    "y": 9.4,
+    "rot": 0,
+    "tint": "#7d6a55"
+   },
+   {
+    "id": "sd",
+    "type": "standingDesk",
+    "room": "r1",
+    "x": 3.3,
+    "y": 7.6,
+    "rot": 0
+   },
+   {
+    "id": "mw",
+    "type": "mossWall",
+    "room": "r1",
+    "x": 5.5,
+    "y": 11.4,
+    "rot": 0
+   },
+   {
+    "id": "bn",
+    "type": "bench",
+    "room": "r1",
+    "x": 5.7,
+    "y": 10.6,
+    "rot": 0
+   },
+   {
+    "id": "pl1",
+    "type": "plant",
+    "room": "r1",
+    "x": 4.4,
+    "y": 10.9,
+    "rot": 0
+   },
+   {
+    "id": "pl2",
+    "type": "plant",
+    "room": "r1",
+    "x": 7.8,
+    "y": 10.9,
+    "rot": 0
+   },
+   {
+    "id": "fb",
+    "type": "foosball",
+    "room": "r1",
+    "x": 9.4,
+    "y": 8.6,
+    "rot": 0
+   },
+   {
+    "id": "ar",
+    "type": "arcade",
+    "room": "r1",
+    "x": 11.4,
+    "y": 8.3,
+    "rot": 0
+   },
+   {
+    "id": "pp",
+    "type": "pingpong",
+    "room": "r1",
+    "x": 9,
+    "y": 10.6,
+    "rot": 0
+   },
+   {
+    "id": "bc",
+    "type": "barCounter",
+    "room": "r1",
+    "x": 13.8,
+    "y": 8.4,
+    "rot": 0
+   },
+   {
+    "id": "bs1",
+    "type": "barStool",
+    "room": "r1",
+    "x": 14,
+    "y": 9.3,
+    "rot": 0
+   },
+   {
+    "id": "bs2",
+    "type": "barStool",
+    "room": "r1",
+    "x": 14.9,
+    "y": 9.3,
+    "rot": 0
+   },
+   {
+    "id": "bs3",
+    "type": "barStool",
+    "room": "r1",
+    "x": 15.8,
+    "y": 9.3,
+    "rot": 0
+   },
+   {
+    "id": "es",
+    "type": "espresso",
+    "room": "r1",
+    "x": 16.6,
+    "y": 8.3,
+    "rot": 0
+   },
+   {
+    "id": "pb",
+    "type": "phoneBooth",
+    "room": "r1",
+    "x": 16.6,
+    "y": 11.2,
+    "rot": 0
+   },
+   {
+    "id": "ns",
+    "type": "neonStrip",
+    "room": "r1",
+    "x": 13,
+    "y": 0,
+    "rot": 0
+   },
+   {
+    "id": "cw",
+    "type": "cityWindow",
+    "room": "r1",
+    "x": 14.5,
+    "y": 0,
+    "rot": 0
+   },
+   {
+    "id": "bk",
+    "type": "bookshelf",
+    "room": "r1",
+    "x": 1,
+    "y": 0.1,
+    "rot": 0
+   },
+   {
+    "id": "sf",
+    "type": "sofa",
+    "room": "r1",
+    "x": 3.4,
+    "y": 0.4,
+    "rot": 0
+   }
+  ],
+  "images": {},
+  "mascot": {
+   "a1": {
+    "personality": "cheerful"
+   },
+   "a2": {
+    "personality": "grumpy"
+   },
+   "a3": {
+    "personality": "anxious"
+   },
+   "a4": {
+    "personality": "sad"
+   },
+   "a5": {
+    "personality": "nerdy"
+   },
+   "a6": {
+    "personality": "smug"
+   },
+   "a7": {
+    "personality": "chaotic"
+   },
+   "a8": {
+    "personality": "sleepy"
+   }
+  }
+ },
+ "live": {
+  "agents": [
+   {
+    "id": "a1",
+    "parent": null,
+    "title": "Kiến trúc lõi",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "working",
+    "outcome": null,
+    "tool": "Edit",
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a2",
+    "parent": null,
+    "title": "Kiểm thử API",
+    "workspace": "Alpha",
+    "agentType": "codex",
+    "state": "blocked",
+    "outcome": null,
+    "tool": "Bash",
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a3",
+    "parent": null,
+    "title": "Viết tài liệu",
+    "workspace": "Alpha",
+    "agentType": "gemini",
+    "state": "waiting",
+    "outcome": null,
+    "tool": null,
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a4",
+    "parent": null,
+    "title": "Phân tích log",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "done",
+    "outcome": "failure",
+    "tool": null,
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a5",
+    "parent": null,
+    "title": "Review báo cáo",
+    "workspace": "Alpha",
+    "agentType": "other",
+    "state": "working",
+    "outcome": null,
+    "tool": "Read",
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a6",
+    "parent": null,
+    "title": "Báo cáo",
+    "workspace": "Alpha",
+    "agentType": "codex",
+    "state": "done",
+    "outcome": "success",
+    "tool": null,
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a1#s1",
+    "parent": "a1",
+    "title": "Grep",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "working",
+    "outcome": null,
+    "tool": "Grep",
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   },
+   {
+    "id": "a1#s2",
+    "parent": "a1",
+    "title": "Explore",
+    "workspace": "Alpha",
+    "agentType": "claude",
+    "state": "done",
+    "outcome": "success",
+    "tool": null,
+    "toolInput": null,
+    "prompt": "Viết tài liệu",
+    "said": null,
+    "since": 1795746176607
+   }
+  ],
+  "messages": [
+   {
+    "id": "1",
+    "type": "question",
+    "from": "a3",
+    "to": "a4",
+    "subject": "Mẫu nào?",
+    "thread": "T1",
+    "ageMs": 3000
+   },
+   {
+    "id": "2",
+    "type": "dispatch",
+    "from": "a1",
+    "to": "a2",
+    "subject": "Đo lại",
+    "thread": "T2",
+    "ageMs": 2000
+   }
+  ],
+  "updatedAt": 1795746236607
+ }
+}

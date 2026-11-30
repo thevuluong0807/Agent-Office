@@ -1,0 +1,7 @@
+{
+  "name": "three",
+  "version": "0.186.1",
+  "description": "Vendored subset of three.js r186 (MIT, see LICENSE) for Agentic Office; only the files the 3D renderer imports.",
+  "main": "build/three.module.js",
+  "type": "module"
+}

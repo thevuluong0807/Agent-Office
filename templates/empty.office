@@ -1,0 +1,9 @@
+{
+  "agenticOffice": 1,
+  "config": {
+    "name": "Văn phòng mới",
+    "members": [],
+    "theme": { "floor": "#3a3e46", "wall": "#2a2e36", "light": "night" }
+  },
+  "live": null
+}
