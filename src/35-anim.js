@@ -1131,9 +1131,9 @@ function animStep(now, dt, L, meeting) {
       j = 0
       for (const sub of agents) {
         if (sub.parent !== id) continue
-        // 10.8: subagent có bàn riêng (L.seat) như agent thường; xong việc → ra cửa rồi mờ dần. Chưa có bàn → đứng cạnh bàn sếp (cũ)
+        // 10.8: subagent có bàn riêng (L.seat) như agent thường; xong việc → rảnh rỗi như agent khác (worker giữ nó khi cha còn chạy). Chưa có bàn → đứng cạnh bàn sếp (cũ)
         const seat = L.seat(sub.id)
-        if (seat) an_update(sub.id, sub, sub.state === 'done' ? room.door : seat, null, room, ms, s, L, sub.state === 'done')
+        if (seat) an_update(sub.id, sub, seat, null, room, ms, s, L)
         else if (j < 4) an_update(sub.id, sub, L.subSpot(id, j++), null, room, ms, s, L)
       }
     }
