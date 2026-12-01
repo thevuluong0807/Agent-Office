@@ -85,4 +85,11 @@ assert.ok(next2.live.agents.some((a) => a.id === 'P#a' && a.state === 'done'), '
   assert.equal(JSON.parse(once).live.updatedAt, 5, 'fresh file stamped')
   assert.equal(mergeLive(once, { agents: [], messages: [] }, 9), null, 'stamped file not rewritten')
 }
+{ // Orca's untitled file: written, but marked unsaved so the editor never auto-saves it
+  const t = JSON.stringify({ agenticOffice: 1, config: {}, live: null })
+  const u = JSON.parse(mergeLive(t, { agents: [], messages: [] }, 5, true))
+  assert.equal(u.live.saved, false, 'untitled marked')
+  assert.equal(mergeLive(JSON.stringify(u), { agents: [], messages: [] }, 9, true), null, 'untitled not rewritten')
+  assert.equal(JSON.parse(mergeLive(JSON.stringify(u), { agents: [], messages: [] }, 9, false)).live.saved, undefined, 'saved under a real name: mark cleared')
+}
 console.log('ok')

@@ -109,11 +109,13 @@ async function commit() {
 // Orca keeps the buffer and only saves on its shortcut; an unsaved buffer plus the worker's disk writes
 // shows the "changed on disk" banner. Orca's frame shell forwards Ctrl/Cmd chords to the host save
 // shortcut, so a synthetic chord saves right after each edit.
+/** A named file on disk (worker stamped it, and it isn't Orca's untitled-N.office): only then can we save it. */
+const ft_onDisk = () => !!office?.live?.updatedAt && office.live.saved !== false
 // Only for files on disk: saving an untitled file opens Orca's rename dialog, which forces `.md`.
 // The worker stamps `live.updatedAt` only into saved files, so it marks one; an untitled file has
 // no worker writes, hence no banner to avoid.
 function ft_save() {
-  if (!office?.live?.updatedAt) return
+  if (!ft_onDisk()) return
   const mac = /Mac/.test(navigator.platform)
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: !mac, metaKey: mac }))
 }
@@ -148,7 +150,7 @@ async function ft_flush() {
   // Orca honours the save chord only during a user activation. An edit without one (an echo re-apply,
   // a boot-time state write) would leave the buffer dirty and the worker's next write would raise the
   // "changed on disk" banner, so a file on disk commits on the next click or key instead.
-  if (office?.live?.updatedAt && navigator.userActivation && !navigator.userActivation.isActive) {
+  if (ft_onDisk() && navigator.userActivation && !navigator.userActivation.isActive) {
     ft_dirty = true
     for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, ft_flushOnInput, { capture: true, once: true })
     return

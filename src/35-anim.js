@@ -630,20 +630,49 @@ function an_goto(r, sc, x, y) { sc.tx = x; sc.ty = y; r.tx = x ?? r.home.x; r.ty
 /** Xếp hàng: nhiều người cùng một đích (máy café, tủ lạnh, TV…) → người tới sau đứng sau lưng người trước, cách 0,65 ô,
  *  theo hướng mình đi tới; người trước rời đi thì nhích lên. Đứng trong hàng thì chưa bắt đầu hoạt cảnh (r.queued). */
 function an_queue(r) {
-  const key = `${r.tx.toFixed(1)},${r.ty.toFixed(1)}`
+  const key = `${r.tx.toFixed(1)},${r.ty.toFixed(1)}`, bx = r.tx, by = r.ty
   if (r.qKey !== key) { const dx = r.x - r.tx, dy = r.y - r.ty, d = Math.hypot(dx, dy); r.qKey = key; r.qAt = an_clock; r.qDir = d > 0.1 ? [dx / d, dy / d] : [0, 1] }
-  let rank = 0
-  for (const o of an_rec.values()) if (o !== r && !o.gone && o.qKey === key && (o.qAt < r.qAt || (o.qAt === r.qAt && o.id < r.id))) rank++
+  // thứ tự: người đang dùng đồ đứng đầu, còn lại ai gần đích hơn đứng trước (không ai phải đi xuyên người đứng trước mình)
+  const group = [...an_rec.values()].filter((o) => !o.gone && o.qKey === key)
+  if (group.length < 2) { r.queued = false; return }
+  const dist = (o) => (o.sc?.ph === 'stay' ? -1 : Math.hypot(o.x - bx, o.y - by))
+  group.sort((p, q) => dist(p) - dist(q) || (String(p.id) < String(q.id) ? -1 : 1))
+  const rank = group.indexOf(r)
   r.queued = rank > 0
   if (!rank) return
+  // cả hàng một hướng: hướng tới của người nhận chỗ này sớm nhất
+  const first = group.reduce((p, q) => (q.qAt < p.qAt ? q : p))
+  r.qDir = first.qDir
   // sau lưng người trước theo hướng mình tới; bị chặn / trùng chỗ người khác → xoay dần hướng (±45°, ±90°…)
-  const taken = (x, y) => [...an_rec.values()].some((o) => o !== r && !o.gone && Math.hypot(o.tx - x, o.ty - y) < 0.5)
+  const taken = (x, y) => [...an_rec.values()].some((o) => o !== r && !o.gone && Math.hypot(o.tx - x, o.ty - y) < 0.5) ||
+    an_doorList.some((d) => Math.hypot(d.cx - x, d.cy - y) < 0.9) || an_L.rooms.some((rm) => rm.door && Math.hypot(rm.door.x - x, rm.door.y - y) < 0.9) // không đứng chắn cửa
   for (const da of [0, 0.79, -0.79, 1.57, -1.57, 2.36, -2.36, 3.14]) {
     const c = Math.cos(da), sn = Math.sin(da), dx = r.qDir[0] * c - r.qDir[1] * sn, dy = r.qDir[0] * sn + r.qDir[1] * c
     for (let k = rank; k <= rank + 2; k++) {
       const x = r.tx + dx * 0.65 * k, y = r.ty + dy * 0.65 * k
       if (!(an_grid && an_blocked(x, y)) && !an_crossesWall(r.tx, r.ty, x, y) && !taken(x, y)) { r.tx = x; r.ty = y; return }
     }
+  }
+}
+/** Ràng buộc cứng: hai người đứng/đi không bao giờ chồng lên nhau (< 0,42 ô). Tách đều hai bên; người đang dùng đồ
+ *  (đứng yên ở hoạt cảnh) hoặc bên bị tường/đồ chặn thì người kia lùi hết. Né trước (lách phải, nhường) ở an_update. */
+function an_separate() {
+  const R = [...an_rec.values()].filter((r) => !r.gone && (r.sit ?? 0) < 0.5), MIN = 0.42
+  const ok = (r, x, y) => !(an_grid && an_blocked(x, y)) && !an_crossesWall(r.x, r.y, x, y)
+  for (let i = 0; i < R.length; i++) for (let j = i + 1; j < R.length; j++) {
+    const a = R[i], b = R[j]
+    if (a.room !== b.room) continue
+    let dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy)
+    if (d >= MIN) continue
+    if (d < 1e-4) { dx = Math.cos(an_hash(a.id) % 6.28); dy = Math.sin(an_hash(a.id) % 6.28); d = 1 } // trùng hẳn: tách theo hướng cố định
+    const nx = dx / d, ny = dy / d, need = MIN - Math.min(d, MIN)
+    const pin = (r) => !r.moving && r.sc?.ph === 'stay' // đang dùng đồ: không xê dịch
+    let ka = pin(a) ? 0 : pin(b) ? 1 : 0.5, kb = 1 - ka
+    const ax = a.x - nx * need * ka, ay = a.y - ny * need * ka, bx = b.x + nx * need * kb, by = b.y + ny * need * kb
+    const aOk = ka === 0 || ok(a, ax, ay), bOk = kb === 0 || ok(b, bx, by)
+    if (aOk && bOk) { a.x = ax; a.y = ay; b.x = bx; b.y = by }
+    else if (aOk && !pin(a)) { const x = a.x - nx * need, y = a.y - ny * need; if (ok(a, x, y)) { a.x = x; a.y = y } }
+    else if (bOk && !pin(b)) { const x = b.x + nx * need, y = b.y + ny * need; if (ok(b, x, y)) { b.x = x; b.y = y } }
   }
 }
 function an_arrived(r) { return Math.hypot(r.tx - r.x, r.ty - r.y) < 0.03 }
@@ -1173,6 +1202,8 @@ function animStep(now, dt, L, meeting) {
   }
   for (const [id, r] of an_rec) if (r.seen !== an_frame) { an_rec.delete(id); for (const o of an_rec.values()) if (r.sc && o.lock === r.sc) o.lock = null }
 
+  an_separate()
+
   // 2. tin nhắn mới (không phát cho tin có sẵn lúc mở file)
   const msgs = office?.live?.messages ?? []
   if (office?.live) {
@@ -1354,7 +1385,7 @@ function an_update(id, a, home, meetSeat, room, ms, s, L, exiting = false) {
   r.tx = sc && sc.tx != null ? sc.tx : tgt.x; r.ty = sc && sc.tx != null ? sc.ty : tgt.y
   an_queue(r)
   // đi bộ theo đường A* né đồ đạc; tăng/giảm tốc mượt theo quãng còn lại, tối đa 1,6 ô/s
-  if (r.pgx !== r.tx || r.pgy !== r.ty || r.pL !== L) { r.pgx = r.tx; r.pgy = r.ty; r.pL = L; r.path = an_path(r.x, r.y, r.tx, r.ty); r.pi = 0 }
+  if (r.pgx !== r.tx || r.pgy !== r.ty || r.pL !== L) { r.pgx = r.tx; r.pgy = r.ty; r.pL = L; r.path = an_path(r.x, r.y, r.tx, r.ty); r.pi = 0; r.prog = null }
   let wp = r.path[r.pi], left = Math.hypot(wp.x - r.x, wp.y - r.y) + wp.rest
   r.leaving = left > 0.005 && r.sit > 0.02 // còn ngồi → đứng dậy xong mới đi
   if (r.leaving) { r.v = 0; r.moving = false }
@@ -1362,6 +1393,7 @@ function an_update(id, a, home, meetSeat, room, ms, s, L, exiting = false) {
     let vmax = Math.min(1.6 * (r.small ? 1.15 : 1), Math.sqrt(2 * 4 * left))
     if (wp.door) { const op = wp.door.room ? an_doors.get(wp.door.room)?.o ?? 0 : an_item(wp.door.it.id).op ?? 0, dd = Math.hypot(wp.x - r.x, wp.y - r.y); if (op < 0.7 && dd < 0.6) vmax = Math.min(vmax, dd > 0.1 ? 0.35 : 0) } // tới trước cửa mà cửa chưa mở → chậm lại / đứng chờ
     r.v = Math.min(vmax, r.v + 5 * s)
+    if (r.waitUntil > an_clock) r.v = 0 // đang nhường đường
     let budget = r.v * s, moved = 0
     while (budget > 1e-6) {
       const dx = wp.x - r.x, dy = wp.y - r.y, d = Math.hypot(dx, dy)
@@ -1370,14 +1402,46 @@ function an_update(id, a, home, meetSeat, room, ms, s, L, exiting = false) {
       else { r.x += dx / d * budget; r.y += dy / d * budget; moved += budget; budget = 0 }
     }
     r.step = (r.step + moved / 0.7) % 1
-    // không đi xuyên người: sát ai (< 0,55 ô) thì lách ngang khỏi họ (chỉ khi còn xa đích, không đẩy vào ô chặn)
-    if (left > 0.4) for (const o of an_rec.values()) {
-      if (o === r || o.gone || o.room !== r.room || (o.sit ?? 0) > 0.5) continue
-      const ox = r.x - o.x, oy = r.y - o.y, od = Math.hypot(ox, oy)
-      if (od >= 0.55 || od < 1e-4) continue
-      const k = (0.55 - od) * 0.5, nx = r.x + ox / od * k, ny = r.y + oy / od * k
-      if (!an_grid || !an_blocked(nx, ny)) { r.x = nx; r.y = ny; r.pgx = NaN } // đường đi tính lại từ chỗ mới
+    // không đi xuyên/húc người: ai ở phía trước (≤ 0,9 ô, lệch ngang < 0,5) → lách sang PHẢI mình (hai người ngược chiều
+    // cùng lách phải nên đi qua nhau); phải bị chặn → lách trái; cả hai bị chặn → người id lớn hơn đứng nhường 0,7 s
+    if (left > 0.3) {
+      const hx = wp.x - r.x, hy = wp.y - r.y, hd = Math.hypot(hx, hy) || 1, ux = hx / hd, uy = hy / hd
+      const roomy = (x, y, a, b) => { for (const q of an_rec.values()) if (q !== a && q !== b && !q.gone && q.room === r.room && Math.hypot(q.x - x, q.y - y) < 0.45) return false; return true } // không lách vào người thứ ba
+      for (const o of an_rec.values()) {
+        if (o === r || o.gone || o.room !== r.room || (o.sit ?? 0) > 0.5) continue
+        const dx = o.x - r.x, dy = o.y - r.y, ahead = dx * ux + dy * uy, lat = -dx * uy + dy * ux // lat > 0: họ ở bên trái
+        if (ahead < -0.15 || ahead > 1.2 || Math.abs(lat) >= 0.5) continue
+        const amt = Math.min(0.5 - Math.abs(lat), 1.8 * s) // lách nhanh như bước đi
+        if (ahead < 0.6 && Math.abs(lat) < 0.35) r.v *= 0.6 // sắp đụng: chậm lại
+        let done = false
+        for (const side of lat > 0.05 ? [-1, 1] : lat < -0.05 ? [1, -1] : [-1, 1]) { // -1 = sang phải
+          const nx = r.x - uy * amt * side, ny = r.y + ux * amt * side
+          if (!(an_grid && an_blocked(nx, ny)) && !an_crossesWall(r.x, r.y, nx, ny) && roomy(nx, ny, r, o)) { r.x = nx; r.y = ny; done = true; break }
+        }
+        if (!done && !o.moving && o.sc?.ph !== 'stay' && !o.lock && !o.queued) { // không lách được: người đang đứng không (bận) dùng đồ thì bước sang nhường
+          for (const side of lat >= 0 ? [1, -1] : [-1, 1]) {
+            const st = 0.5 * Math.min(1, 6 * s), nx = o.x - uy * st * side, ny = o.y + ux * st * side
+            if (!(an_grid && an_blocked(nx, ny)) && !an_crossesWall(o.x, o.y, nx, ny) && Math.hypot(nx - r.x, ny - r.y) > Math.hypot(dx, dy) && roomy(nx, ny, o, r)) { o.x = nx; o.y = ny; o.pgx = NaN; done = true; break }
+          }
+        }
+        // cùng chiều (người trước cũng đang đi về phía trước): không bám đuôi, giữ 0,6 ô
+        const ow = o.moving && o.path?.[o.pi], same = ow && ((ow.x - o.x) * ux + (ow.y - o.y) * uy) > 0.3 * Math.hypot(ow.x - o.x, ow.y - o.y)
+        if (same && ahead > 0 && ahead < 0.6 && Math.abs(lat) < 0.45) { r.waitUntil = an_clock + 120; continue }
+        if (same && Math.abs(ahead) <= 0.3 && Math.abs(lat) < 0.45 && String(r.id) > String(o.id)) { r.waitUntil = an_clock + 350; continue } // sánh vai quá sát: một người lùi lại đi sau
+        if (ahead > 0 && Math.hypot(o.x - r.x, o.y - r.y) < 0.5 && !o.moving && an_grid && !(r.detourAt > an_clock - 1500)) { // người đứng chắn: tìm đường vòng quanh họ
+          r.detourAt = an_clock
+          const B = an_grid.b, marks = []
+          for (const ex of [-0.35, 0, 0.35]) for (const ey of [-0.35, 0, 0.35]) { const c = an_cell(o.x + ex, o.y + ey); if (c >= 0 && !B[c] && Math.hypot(o.x + ex - r.tx, o.y + ey - r.ty) > 0.4) { B[c] = 1; marks.push(c) } }
+          const pth = marks.length ? an_path(r.x, r.y, r.tx, r.ty) : null
+          for (const c of marks) B[c] = 0
+          if (pth?.length) { r.path = pth; r.pi = 0; done = true; break }
+        }
+        if (!done && ahead > 0 && Math.hypot(dx, dy) < 0.6 && (!o.moving || String(r.id) > String(o.id))) r.waitUntil = an_clock + 700
+      }
     }
+    // kẹt: 2,5 s không tiến lại gần đích → tìm đường mới, chờ một chút ngẫu nhiên cho người kia đi trước
+    if (!r.prog || left < r.prog.left - 0.25) r.prog = { left, at: an_clock }
+    else if (an_clock - r.prog.at > 2500) { r.prog = null; r.pgx = NaN; r.waitUntil = an_clock + an_rand(r) * 600 }
     r.moving = Math.hypot(r.tx - r.x, r.ty - r.y) > 0.005
   } else { r.x = r.tx; r.y = r.ty; r.v = 0; r.moving = false }
   // tư thế nền

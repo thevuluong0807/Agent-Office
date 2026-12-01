@@ -123,7 +123,7 @@ export function keepIdleSubagents(prevAgents, live) {
 }
 
 /** New file text with `live` replaced, or null when the file is not an office or nothing changed. */
-export function mergeLive(text, live, now = Date.now()) {
+export function mergeLive(text, live, now = Date.now(), untitled = false) {
   let doc
   try {
     doc = JSON.parse(text)
@@ -134,8 +134,10 @@ export function mergeLive(text, live, now = Date.now()) {
   live = keepIdleSubagents(doc.live?.agents, live)
   const same = (k) => JSON.stringify(doc.live?.[k] ?? []) === JSON.stringify(live[k] ?? [])
   // A file without `updatedAt` gets stamped once: it tells the editor the file lives on disk (see ft_save).
-  if (same('agents') && same('messages') && doc.live?.updatedAt) return null
-  doc.live = { ...live, updatedAt: now }
+  // Orca's unsaved files live on disk as untitled(-N).office: `saved: false` stops the editor's auto-save there
+  // (saving an untitled file opens Orca's "Save as" dialog, which forces .md).
+  if (same('agents') && same('messages') && doc.live?.updatedAt && (doc.live.saved === false) === untitled) return null
+  doc.live = { ...live, updatedAt: now, ...(untitled && { saved: false }) }
   return JSON.stringify(doc, null, 2) + '\n'
 }
 
@@ -187,7 +189,8 @@ export default async function activate(ctx) {
       }
       const live = buildLive(ps, terms, inbox)
       for (const file of offices) {
-        const next = mergeLive(await fs.readFile(file, 'utf8').catch(() => ''), live)
+        const untitled = /^untitled(-\d+)?\.office$/.test(path.basename(file))
+        const next = mergeLive(await fs.readFile(file, 'utf8').catch(() => ''), live, Date.now(), untitled)
         if (next === null) continue
         const tmp = `${file}.${process.pid}.tmp`
         await fs.writeFile(tmp, next)
