@@ -109,8 +109,15 @@ export function buildLive(ps, terms, inbox, now = Date.now()) {
  *  restarts. Pure, so it is testable. */
 export function keepIdleSubagents(prevAgents, live) {
   const ids = new Set(live.agents.map((a) => a.id))
-  const kept = (prevAgents ?? [])
-    .filter((p) => p?.parent && ids.has(p.parent) && !ids.has(p.id))
+  const prev = (prevAgents ?? []).filter((p) => p?.parent)
+  const count = (list, parent) => list.filter((a) => a.parent === parent).length
+  // A new subagent takes the place (and desk) of an idle sibling instead of adding one: a parent keeps at most
+  // as many subagents as it had before (or runs at once), so desks don't pile up with every Agent call.
+  const room = new Map()
+  for (const p of prev) if (!room.has(p.parent)) room.set(p.parent, count(prev, p.parent) - count(live.agents, p.parent))
+  const kept = prev
+    .filter((p) => ids.has(p.parent) && !ids.has(p.id))
+    .reverse().filter((p) => room.get(p.parent) > 0 && room.set(p.parent, room.get(p.parent) - 1)).reverse() // newest idle ones stay
     .map((p) => ({ ...p, state: 'done', outcome: null, tool: null, toolInput: null }))
   return kept.length ? { ...live, agents: [...live.agents, ...kept] } : live
 }

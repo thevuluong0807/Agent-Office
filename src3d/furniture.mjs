@@ -1183,6 +1183,14 @@ export function buildItem(item, mats) {
   root.traverse((o) => { if (o.userData.static) tagStatic(o, mats) }) // meeting chairs; desk chairs rotate with the sitter, so not instanced
   const parts = root.userData.parts, cx = item.w / 2, cz = item.d / 2
   root.position.set(cx, 0, cz); root.children.forEach((c) => c.position.sub(new THREE.Vector3(cx, 0, cz)))
+  // facing −1 = turned 180° (directions 2/3). Desks turn themselves; wall pieces have one side; billiards is symmetric
+  // and its balls live in the table frame. Seat handles flip with it (item frame, yaw 0 = +z).
+  if ((item.facing ?? 1) < 0 && item.type !== 'desk' && item.type !== 'billiards' && !(item.def && item.def.layer === 'wall' && !item.def.hang && item.type !== 'pendant')) {
+    root.rotation.y = Math.PI
+    const flip = (s) => ({ ...s, x: item.w - s.x, z: item.d - s.z, yaw: (s.yaw ?? 0) + Math.PI })
+    if (g.userData.seats) g.userData.seats = g.userData.seats.map(flip)
+    if (g.userData.seat) g.userData.seat = flip(g.userData.seat)
+  }
   // merge every rigid group: one draw per material class (moving parts stay separate as joints)
   if (parts) { mergeStatic(root, mats.vc); mergeStatic(parts.chair, mats.vc); if (parts.mug) mergeStatic(parts.mug, mats.vc) } // desk = body+clutter (1) + screens (1) + chair (1)
   else { mergeStatic(root, mats.vc); root.traverse((o) => { if (o !== root && o.userData.joint) mergeStatic(o, mats.vc) }) }

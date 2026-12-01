@@ -170,15 +170,17 @@ function ft_placement(type, rot, px, py) {
   }
   const t = worldToTile(px, py), room = ft_roomAtTile(t.x, t.y)
   if (!room) return null
-  const [w, d] = rot ? [def.d, def.w] : [def.w, def.d]
+  const rf = ft_dirToRF(rot % 4), [w, d] = rf.rot ? [def.d, def.w] : [def.w, def.d] // rot = direction 0..3 while dragging
   const x = ft_clamp(ft_snap(t.x - room.x - w / 2), 0, room.w - w), y = ft_clamp(ft_snap(t.y - room.y - d / 2), 0, room.d - d)
-  return { room, f: { x, y, rot }, wx: room.x + x, wy: room.y + y, w, d, bad: ft_collides(room.id, room.x + x, room.y + y, w, d, null, def.layer), onWall: false }
+  let wx = room.x + x, wy = room.y + y
+  if (ft_WALLISH.has(type)) ({ x: wx, y: wy } = ft_wallMagnet({ type, room: room.id, w, d }, { x: wx, y: wy }, t.x - w / 2, t.y - d / 2))
+  return { room, f: { x: +(wx - room.x).toFixed(3), y: +(wy - room.y).toFixed(3), rot: rf.rot, ...(rf.facing < 0 && { facing: -1 }) }, wx, wy, w, d, bad: ft_collides(room.id, wx, wy, w, d, null, def.layer), onWall: false }
 }
 /** Mouse move/up while dragging from the inventory (called from 30-scene with the event and world px). */
 function ft_invMove(e, px, py) {
   const g = ft_invDrag, over = e.target === canvas && !ft_overEl('ft-inv', e)
   g.place = over ? ft_placement(g.type, g.rot, px, py) : null
-  if (ft_3d) O3D.ghost(g.place ? { type: g.type, def: ft_def(g.type), rot: g.place.f.rot, wx: g.place.wx, wy: g.place.wy, w: g.place.w, d: g.place.d, bad: g.place.bad, onWall: g.place.onWall } : null)
+  if (ft_3d) O3D.ghost(g.place ? { type: g.type, def: ft_def(g.type), rot: g.place.f.rot, facing: g.place.f.facing ?? 1, wx: g.place.wx, wy: g.place.wy, w: g.place.w, d: g.place.d, bad: g.place.bad, onWall: g.place.onWall } : null)
 }
 function ft_invUp() {
   const g = ft_invDrag
@@ -188,7 +190,7 @@ function ft_invUp() {
   if (!p) return // dropped outside the scene: cancelled
   if (p.bad) return setStatus('Chỗ đó đã có đồ')
   if (ft_needMaterial()) ft_materialize()
-  const f = { id: ft_uid('f'), type: g.type, room: p.room.id, x: p.f.x, y: p.f.y, rot: p.f.rot, ...(g.extra ?? {}) }
+  const f = { id: ft_uid('f'), type: g.type, room: p.room.id, x: p.f.x, y: p.f.y, rot: p.f.rot, ...(p.f.facing && { facing: p.f.facing }), ...(g.extra ?? {}) }
   office.config.furniture.push(f)
   if (g.type === 'poster') pickImage(320).then((url) => { // a poster asks for its picture right away; aspect kept
     const id = url && ft_addImage(url)
@@ -247,7 +249,23 @@ function ft_dragPos(it, room, px, py, gx, gy) {
       : { x: ft_clamp(ft_snap(w - gx), room.x, room.x + room.w - it.w), y: room.y }
   }
   const t = worldToTile(px, py)
-  return { x: ft_clamp(ft_snap(t.x - gx), room.x, room.x + room.w - it.w), y: ft_clamp(ft_snap(t.y - gy), room.y, room.y + room.d - it.d) }
+  const p = { x: ft_clamp(ft_snap(t.x - gx), room.x, room.x + room.w - it.w), y: ft_clamp(ft_snap(t.y - gy), room.y, room.y + room.d - it.d) }
+  return ft_WALLISH.has(it.type) ? ft_wallMagnet(it, p, t.x - gx, t.y - gy) : p
+}
+const ft_WALLISH = new Set(['glass', 'wallSeg', 'partition'])
+/** Wall pieces snap to the walls already there (the 0,5 grid doesn't hold them: zone glass sits at e.g. y 4,95):
+ *  same line as a parallel piece, ends touching a piece's end or a crossing piece's centre line. Within 0,35 tiles. */
+function ft_wallMagnet(it, p, rx, ry) {
+  const R = 0.35, along = it.w >= it.d, o = getLayout().items.filter((i) => i !== it && i.room === it.room && ft_WALLISH.has(i.type))
+  const best = (v, cands) => { let b = null, bd = R; for (const c of cands) if (Math.abs(c - v) < bd) { bd = Math.abs(c - v); b = c } return b }
+  const line = (i) => (i.w >= i.d ? i.wy + i.d / 2 : i.wx + i.w / 2) // centre line of a piece
+  const par = o.filter((i) => (i.w >= i.d) === along), cross = o.filter((i) => (i.w >= i.d) !== along)
+  if (along) {
+    const y = best(ry + it.d / 2, par.map(line)), x = best(rx, [...par.flatMap((i) => [i.wx + i.w, i.wx - it.w]), ...cross.flatMap((i) => [line(i), line(i) - it.w])])
+    return { x: x ?? p.x, y: y != null ? y - it.d / 2 : p.y }
+  }
+  const x = best(rx + it.w / 2, par.map(line)), y = best(ry, [...par.flatMap((i) => [i.wy + i.d, i.wy - it.d]), ...cross.flatMap((i) => [line(i), line(i) - it.d])])
+  return { x: x != null ? x - it.w / 2 : p.x, y: y ?? p.y }
 }
 
 // ---------- mouse (called from 30-scene with world px) ----------
@@ -340,10 +358,11 @@ function ft_rotateSel() {
   const L = getLayout(), it = L.items.find((i) => i.id === ft_sel), f = ft_cfgItem(ft_sel)
   if (!it || !f) return
   const room = L.rooms.find((r) => r.id === it.room), old = { ...f }, def = it.def
-  if (it.type === 'desk') { // PLAN 10.12: desks turn through 4 directions (screens + chair + seat follow deskDir)
+  if (ft_onWall(def, it.type)) f.rot = (f.rot ?? 0) ? 0 : 1 // back wall ↔ left wall
+  else { // every floor item turns through 4 directions (PLAN 10.12 rot + facing, as desks do)
     const rf = ft_dirToRF((deskDir(it) + 1) % 4)
     f.rot = rf.rot; if (rf.facing < 0) f.facing = -1; else delete f.facing
-  } else f.rot = (f.rot ?? 0) ? 0 : 1
+  }
   const [w, d] = f.rot ? [def.d, def.w] : [def.w, def.d]
   if (ft_onWall(def, it.type)) { if (f.rot) { f.y = ft_clamp(old.x, 0, room.d - d); f.x = 0 } else { f.x = ft_clamp(old.y, 0, room.w - w); f.y = 0 } }
   else {
@@ -358,7 +377,7 @@ function ft_editKey(e) {
   if (!ft_editing || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return
   if (e.key === 'Escape') { if (ft_invDrag) { ft_invDrag = null; if (ft_3d) O3D.ghost(null) } else if (ft_toolDrag) { ft_toolDrag = null; ft_dragging = false } else if (ft_drawTool) { ft_drawTool = null; ft_updateInv(); ft_renderEdit() } else if (ft_roomDrag) ft_roomCancel(); else ft_setEdit(false) }
   else if (e.key === 'Delete' || e.key === 'Backspace') ft_deleteSel()
-  else if (e.key === 'r' || e.key === 'R') { if (ft_invDrag) ft_invDrag.rot ^= 1; else if (ft_selRoom) ft_rotateRoom(); else ft_rotateSel() }
+  else if (e.key === 'r' || e.key === 'R') { if (ft_invDrag) ft_invDrag.rot = (ft_invDrag.rot + 1) % 4; else if (ft_selRoom) ft_rotateRoom(); else ft_rotateSel() }
   else return
   e.preventDefault()
 }

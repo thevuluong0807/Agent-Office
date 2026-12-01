@@ -69,6 +69,13 @@ assert.deepEqual(kept.agents.map((a) => a.id), ['P', 'P#a'], 'idle subagent kept
 assert.equal(kept.agents[1].state, 'done', 'kept subagent is idle')
 assert.equal(kept.agents[1].tool, null)
 assert.equal(keepIdleSubagents(prev, { agents: [{ id: 'P' }, { id: 'P#a', parent: 'P', state: 'working' }] }).agents.length, 2, 'running subagent not duplicated')
+{ // a new subagent replaces an idle sibling (same desk) instead of adding a desk
+  const was = [{ id: 'P', parent: null }, { id: 'P#a', parent: 'P', state: 'done' }, { id: 'P#b', parent: 'P', state: 'done' }]
+  const r = keepIdleSubagents(was, { agents: [{ id: 'P' }, { id: 'P#c', parent: 'P', state: 'working' }] })
+  assert.deepEqual(r.agents.map((a) => a.id), ['P', 'P#c', 'P#b'], 'oldest idle sibling replaced')
+  const two = keepIdleSubagents(was.slice(0, 2), { agents: [{ id: 'P' }, { id: 'P#c', parent: 'P' }, { id: 'P#d', parent: 'P' }] })
+  assert.equal(two.agents.length, 3, 'concurrent subagents all shown')
+}
 const doc2 = JSON.stringify({ agenticOffice: 1, config: {}, live: { agents: prev, messages: [] } })
 const next2 = JSON.parse(mergeLive(doc2, { agents: [{ id: 'P', parent: null, state: 'working' }], messages: [] }, 1))
 assert.ok(next2.live.agents.some((a) => a.id === 'P#a' && a.state === 'done'), 'mergeLive carries idle subagents over')

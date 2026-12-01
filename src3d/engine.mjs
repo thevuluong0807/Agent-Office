@@ -762,13 +762,13 @@ export function thumb(type, def, size = 96, extra = {}) {
 /** Translucent 3D ghost while dragging from the inventory: g = { type, def, wx, wy, w, d, rot, bad } or null. */
 export function ghost(g) {
   if (!R) return
-  const key = g ? `${g.type}|${g.rot}|${g.w}|${g.d}` : ''
+  const key = g ? `${g.type}|${g.rot}|${g.facing ?? 1}|${g.w}|${g.d}` : ''
   if (R.ghostKey !== key) {
     if (R.ghost) { dispose(R.ghost); R.ghost = null }
     R.ghostKey = key
     if (g && R.mats) {
       try {
-        R.ghost = buildItem({ id: 'ghost', type: g.type, w: g.w, d: g.d, rot: g.rot, def: g.def, wx: 0, wy: 0, facing: 1, agent: null, img: null, room: 'ghost' }, R.mats)
+        R.ghost = buildItem({ id: 'ghost', type: g.type, w: g.w, d: g.d, rot: g.rot, def: g.def, wx: 0, wy: 0, facing: g.facing ?? 1, agent: null, img: null, room: 'ghost' }, R.mats)
       } catch { R.ghost = null }
       if (R.ghost) {
         R.ghost.traverse((m) => { if (m.isMesh) { m.material = [].concat(m.material).map((x) => { const c = x.clone(); c.transparent = true; c.opacity = 0.5; c.depthWrite = false; return c }); if (m.material.length === 1) m.material = m.material[0]; m.castShadow = false } })

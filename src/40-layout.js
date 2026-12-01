@@ -296,23 +296,38 @@ const ft_solid = (it) => it.def.layer === 'floor' && !it.walk // walk items (on-
 /** Free spot (absolute) for a w×d floor item in `room`: desk grid first, then a 0.5-tile scan. */
 // ponytail: O(cells × items) scan, fine for ~50 items; spatial grid if rooms get huge.
 function ft_freeSpot(room, items, w, d, isDesk, near) {
-  const others = items.filter((i) => i.room === room.id && ft_solid(i))
-  const box = { w, d: isDesk ? d + 1.2 : d } // desk keeps room for its chair
-  const free = (x, y) => {
+  // what a new piece must keep clear of: solid furniture, rugs (amenity areas), every desk WITH its chair zone
+  // (1,2 on the chair side), glass panes and wall pieces
+  const others = items.filter((i) => i.room === room.id && (ft_solid(i) || i.type === 'rug' || (i.type === 'glass' && !i.door) || i.type === 'wallSeg')).map((i) => {
+    if (i.type !== 'desk') return i
+    const dir = deskDir(i), C = 1.2
+    return { wx: i.wx - (dir === 1 ? C : 0), wy: i.wy - (dir === 2 ? C : 0), w: i.w + (dir % 2 ? C : 0), d: i.d + (dir % 2 ? 0 : C) }
+  })
+  const box = { w, d: isDesk ? d + 1.2 : d } // desk keeps room for its chair (+y)
+  const free = (x, y, pad = 0.25) => {
     box.wx = room.x + x; box.wy = room.y + y
-    return x + box.w <= room.w && y + box.d <= room.d && !others.some((o) => ft_overlap(box, o, 0.1))
+    return x >= 0 && y >= 0 && x + box.w <= room.w && y + box.d <= room.d && !others.some((o) => ft_overlap(box, o, pad))
   }
-  if (near) { // closest free spot to the same project's desks (PLAN 10.7 B)
-    let best = null, bd = Infinity
-    for (let y = 0.5; y + box.d <= room.d; y += 0.5) for (let x = 0.5; x + w <= room.w; x += 0.5) {
+  if (near) { // 1. right beside the boss / teammates (same cluster), never out in an aisle or amenity area
+    let best = null, bd = 2.6
+    for (let y = 0.5; y + box.d <= room.d; y += 0.25) for (let x = 0.5; x + w <= room.w; x += 0.25) {
       const dd = Math.hypot(room.x + x + w / 2 - near.x, room.y + y - near.y)
       if (dd < bd && free(x, y)) { bd = dd; best = { x: room.x + x, y: room.y + y } }
     }
     if (best) return best
   }
-  for (let y = 1; y + box.d <= room.d; y += ft_SP) for (let x = 1; x + w <= room.w; x += ft_SP) if (free(x, y)) return { x: room.x + x, y: room.y + y }
-  for (let y = 0.5; y + box.d <= room.d; y += 0.5) for (let x = 0.5; x + w <= room.w; x += 0.5) if (free(x, y)) return { x: room.x + x, y: room.y + y }
-  return { x: room.x + 0.5, y: room.y + 0.5 }
+  if (!isDesk) { for (let y = 0.5; y + box.d <= room.d; y += 0.5) for (let x = 0.5; x + w <= room.w; x += 0.5) if (free(x, y)) return { x: room.x + x, y: room.y + y } }
+  // 2. desks: tidy rows in a strip added at the front of the room (the room grows; saved on the next arrange)
+  room.d0 ??= room.d
+  const SX = w + 0.9, SY = box.d + 1.3 // 1,3-tile aisle between rows
+  for (let row = 0; ; row++) {
+    const y = room.d0 + 0.4 + row * SY
+    for (let x = 1.8; x + w <= room.w - 0.5; x += SX) {
+      if (room.d < y + box.d + 0.8) room.d = Math.ceil((y + box.d + 0.8) * 2) / 2
+      if (free(x, y, 0.1)) return { x: room.x + x, y: room.y + y }
+    }
+    if (row > 50) return { x: room.x + 1.8, y: room.y + y }
+  }
 }
 
 function getLayout() {
@@ -348,6 +363,7 @@ function getLayout() {
       wx: r.x + (wall && rot ? 0 : f.x ?? 0), wy: r.y + (wall && !rot ? 0 : f.y ?? 0),
     }
     if (f.type === 'desk') it.seatGap = ft_3d ? 0.35 : 0.6 // chair distance from the desk edge (L.seat) — Design places the chair here
+    if (f.type === 'desk' && f.agent) it.owner = f.agent
     if (f.type === 'desk' && f.agent && present.has(f.agent) && !desks.has(f.agent) && roomOfId.get(f.agent) === r.id) {
       it.agent = f.agent; desks.set(f.agent, it)
     }
@@ -358,6 +374,9 @@ function getLayout() {
   const needDesk = (r) => [...r.members, ...subs.filter((sb) => roomOfId.get(sb.id) === r.id).map((sb) => sb.id)]
   for (const r of rooms) for (const id of needDesk(r)) if (!desks.has(id)) {
     const ag = agentOf.get(id), boss = ag?.parent && desks.get(ag.parent)
+    // a new subagent sits at the desk a gone sibling (same parent) left, instead of getting one more desk
+    const spare = ag?.parent && items.find((i) => i.type === 'desk' && !i.agent && i.room === r.id && i.owner?.startsWith(ag.parent + '#') && !present.has(i.owner))
+    if (spare) { spare.agent = id; desks.set(id, spare); continue }
     // nearest free spot to: the boss (subagent) › same CLI tab › same project
     const ws = ft_wsOf(ag?.parent ? agentOf.get(ag.parent) : ag), inRoom = [...desks.values()].filter((d) => d.room === r.id)
     const tabMates = inRoom.filter((d) => ft_tabOf(d.agent) === ft_tabOf(id))
@@ -401,7 +420,8 @@ function getLayout() {
     meetingSeats: (roomId) => seats.get(roomId) ?? [],
     spots: (type, roomId) => items.filter((i) => i.type === type && (!roomId || i.room === roomId)).map((i) => {
       const r = byId.get(i.room) // stand in front of the item, always on the floor
-      return { x: ft_clamp(i.wx + i.w / 2, r.x + 0.4, r.x + r.w - 0.4), y: ft_clamp(i.wy + i.d + 0.6, r.y + 0.4, r.y + r.d - 0.4) }
+      const f = i.facing < 0 ? -1 : 1, [nx, ny] = i.rot % 2 ? [f, 0] : [0, f] // the item's front (rot + facing)
+      return { x: ft_clamp(i.wx + i.w / 2 + nx * (i.w / 2 + 0.6), r.x + 0.4, r.x + r.w - 0.4), y: ft_clamp(i.wy + i.d / 2 + ny * (i.d / 2 + 0.6), r.y + 0.4, r.y + r.d - 0.4) }
     }),
     roomOf: (id) => roomOfId.get(id) ?? rooms[0].id,
     door: rooms[0].door,
