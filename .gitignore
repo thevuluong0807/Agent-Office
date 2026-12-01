@@ -18,3 +18,5 @@ src/assets/default-bubbles.json
 # Misc
 *.tmp
 node_modules/
+# plugin page images (icon, cover, screenshots) ship with the plugin
+!images/*
