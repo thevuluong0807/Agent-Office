@@ -295,7 +295,7 @@ const ft_solid = (it) => it.def.layer === 'floor' && !it.walk // walk items (on-
 
 /** Free spot (absolute) for a w×d floor item in `room`: desk grid first, then a 0.5-tile scan. */
 // ponytail: O(cells × items) scan, fine for ~50 items; spatial grid if rooms get huge.
-function ft_freeSpot(room, items, w, d, isDesk, near) {
+function ft_freeSpot(room, items, w, d, isDesk, near, zone) {
   // what a new piece must keep clear of: solid furniture, rugs (amenity areas), every desk WITH its chair zone
   // (1,2 on the chair side), glass panes and wall pieces
   const others = items.filter((i) => i.room === room.id && (ft_solid(i) || i.type === 'rug' || (i.type === 'glass' && !i.door) || i.type === 'wallSeg')).map((i) => {
@@ -307,6 +307,14 @@ function ft_freeSpot(room, items, w, d, isDesk, near) {
   const free = (x, y, pad = 0.25) => {
     box.wx = room.x + x; box.wy = room.y + y
     return x >= 0 && y >= 0 && x + box.w <= room.w && y + box.d <= room.d && !others.some((o) => ft_overlap(box, o, pad))
+  }
+  if (zone) { // inside a project's glass zone only (closest to `near`); null = the zone is full
+    let best = null, bd = Infinity
+    for (let y = zone.y0 + 0.4; y + box.d <= zone.y1 - 0.3; y += 0.25) for (let x = zone.x0 + 0.4; x + w <= zone.x1 - 0.4; x += 0.25) {
+      const dd = y * 100 + x // tidy: fill rows left to right, top to bottom
+      if (dd < bd && free(x - room.x, y - room.y)) { bd = dd; best = { x, y } }
+    }
+    return best
   }
   if (near) { // 1. right beside the boss / teammates (same cluster), never out in an aisle or amenity area
     let best = null, bd = 2.6
@@ -328,6 +336,34 @@ function ft_freeSpot(room, items, w, d, isDesk, near) {
     }
     if (row > 50) return { x: room.x + 1.8, y: room.y + y }
   }
+}
+
+/** The glass enclosure (project zone) around point `pt`: nearest pane line on each side that spans it. */
+function ft_zoneAt(items, roomId, pt) {
+  const G = items.filter((i) => i.room === roomId && (i.type === 'glass' || i.type === 'wallSeg'))
+  const H = G.filter((i) => i.w >= i.d), V = G.filter((i) => i.w < i.d)
+  const near = (list, key, span, lo, hi, dir) => {
+    let b = null
+    for (const i of list) {
+      const v = i[key] + (key === 'wy' ? i.d : i.w) / 2, [a0, a1] = span(i)
+      if (a0 - 0.6 > lo || a1 + 0.6 < hi) continue // must span the point (doors leave gaps: be lenient)
+      if (dir * (v - (key === 'wy' ? pt.y : pt.x)) > 0 && (b == null || Math.abs(v - (key === 'wy' ? pt.y : pt.x)) < Math.abs(b - (key === 'wy' ? pt.y : pt.x)))) b = v
+    }
+    return b
+  }
+  const y0 = near(H, 'wy', (i) => [i.wx, i.wx + i.w], pt.x, pt.x, -1), y1 = near(H, 'wy', (i) => [i.wx, i.wx + i.w], pt.x, pt.x, 1)
+  const x0 = near(V, 'wx', (i) => [i.wy, i.wy + i.d], pt.y, pt.y, -1), x1 = near(V, 'wx', (i) => [i.wy, i.wy + i.d], pt.y, pt.y, 1)
+  return [x0, y0, x1, y1].some((v) => v == null) || x1 - x0 > 30 || y1 - y0 > 30 ? null : { x0, y0, x1, y1 }
+}
+/** Lengthen zone Z by dy at its front edge: everything at/after that edge in the zone's column moves down, the side
+ *  glass is extended with new panes (via `addPane`), the room grows. Runtime only: it shrinks back when not needed. */
+function ft_growZone(room, items, Z, dy, addPane) {
+  for (const i of items) if (i.room === room.id && i.wy >= Z.y1 - 0.2 && i.wx < Z.x1 + 0.5 && i.wx + i.w > Z.x0 - 0.5) i.wy += dy
+  for (let k = 0; k < Math.ceil(dy); k++) {
+    const y = Z.y1 + k * dy / Math.ceil(dy), len = dy / Math.ceil(dy)
+    addPane(Z.x0 - 0.05, y, len); addPane(Z.x1 - 0.05, y, len)
+  }
+  Z.y1 += dy; room.d += dy
 }
 
 function getLayout() {
@@ -382,7 +418,16 @@ function getLayout() {
     const tabMates = inRoom.filter((d) => ft_tabOf(d.agent) === ft_tabOf(id))
     const mates = tabMates.length ? tabMates : inRoom.filter((d) => ft_wsOf(agentOf.get(d.agent)) === ws)
     const near = boss ? { x: boss.wx + boss.w / 2, y: boss.wy } : mates.length ? { x: mates.reduce((n, d) => n + d.wx + d.w / 2, 0) / mates.length, y: mates.reduce((n, d) => n + d.wy, 0) / mates.length } : null
-    const def = ft_def('desk'), p = ft_freeSpot(r, items, def.w, def.d, true, near)
+    const def = ft_def('desk')
+    // same project already seated inside a glass zone → the new desk goes in that zone; full → the zone grows a row
+    const anchor = boss ?? mates[0], Z = anchor && ft_zoneAt(items, r.id, { x: anchor.wx + anchor.w / 2, y: anchor.wy + anchor.d / 2 })
+    let p = Z && ft_freeSpot(r, items, def.w, def.d, true, near, Z)
+    if (Z && !p) {
+      let n = 0
+      ft_growZone(r, items, Z, def.d + 2.5, (x, y, len) => add({ id: `auto:zg:${Z.x0}:${Z.y0}:${n++}`, type: 'glass', room: r.id, x: x - r.x, y: y - r.y, rot: 1 }, true) || Object.assign(items[items.length - 1], { d: len }))
+      p = ft_freeSpot(r, items, def.w, def.d, true, near, Z)
+    }
+    p ??= ft_freeSpot(r, items, def.w, def.d, true, near)
     add({ id: 'auto:' + id, type: 'desk', room: r.id, x: p.x - r.x, y: p.y - r.y, rot: 0, agent: id }, true)
   }
   if (c.logo && !items.some((i) => i.type === 'logo'))
@@ -442,7 +487,12 @@ function ft_materialize() {
     return { ...s, id: r.id, name: r.name, x: r.x, y: r.y, w: r.w, d: r.d, members: [...new Set([...(s.members ?? []), ...r.members])] }
   })
   c.furniture ??= []
-  for (const it of L.items) if (it.virtual) c.furniture.push(ft_store(it, L))
+  const byId = new Map(c.furniture.map((f) => [f.id, f]))
+  for (const it of L.items) {
+    if (it.virtual) { c.furniture.push(ft_store(it, L)); continue }
+    const f = byId.get(it.id), r = L.rooms.find((x) => x.id === it.room) // keep runtime moves (a zone that grew pushed these down)
+    if (f && r && !ft_onWall(it.def, it.type)) { f.x = +(it.wx - r.x).toFixed(2); f.y = +(it.wy - r.y).toFixed(2) }
+  }
   invalidateLayout()
 }
 /** Layout item → stored furniture entry (room-relative). */
