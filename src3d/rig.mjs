@@ -281,6 +281,9 @@ function poseRig(rig, pose, dt) {
     else A.cur.lerp(goal, kExp(ms, 70))
     // 10.17: khuỷu chỉ ra SAU và hơi ra ngoài (không "cánh gà"); đích và khuỷu ở ngoài khối thân/đầu (đệm 0,02)
     pushOut(rig, st, A.cur)
+    // không hoạt cảnh nào với ra SAU lưng: đích sau mặt phẳng vai (đích lọt vào thân, yaw còn đang xoay) → kéo ra trước vai
+    { const sw = A.up.getWorldPosition(T1), b = fwx * (A.cur.x - sw.x) + fwz * (A.cur.z - sw.z)
+      if (b < 0.06) { A.cur.x += fwx * (0.06 - b); A.cur.z += fwz * (0.06 - b); pushOut(rig, st, A.cur) } }
     pole.set(-0.75 * fwx + side * 0.22 * rtx, -0.35, -0.75 * fwz + side * 0.22 * rtz)
     A.q1 ??= A.up.quaternion.clone(); A.q2 ??= A.fo.quaternion.clone()
     ik(A, A.cur, pole)

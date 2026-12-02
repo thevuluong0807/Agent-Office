@@ -1096,8 +1096,10 @@ function an_visit(r, sc, p) {
         an_look(r, dx, dy); p.act = 'stand'; r.leanT = 0.55; p.look = 'down'; p.expr = 'focus'
         G.t += Math.max(0, sc.pt - sc.ppt)
         const pull = G.t < 900 ? 0 : G.t < 1300 ? an_eout((G.t - 900) / 400) : Math.max(0, 1 - (G.t - 1300) / 70) // ngắm → kéo cơ → thúc
-        const hx = cue.x - dx / d * (0.12 + 0.2 * pull), hy = cue.y - dy / d * (0.12 + 0.2 * pull)
-        an_hands(r, p, hx, hy, 28, hx - dx / d * 0.35, hy - dy / d * 0.35, 27); p.arms = 'point'; p.holding = 'cue'
+        // tay theo THÂN (không theo bi cái: bi xa → tay sau rơi vào giữa người): tay đỡ trên mép bàn trước mặt ≤ 0,5 ô,
+        // tay cầm cơ cạnh hông phải, kéo lùi khi lấy đà
+        const fx = dx / d, fy = dy / d, rb = an_clamp(Math.hypot(cue.x - r.x, cue.y - r.y) - 0.1, 0.3, 0.5), g = 0.16 - 0.12 * pull
+        an_hands(r, p, r.x + fx * rb, r.y + fy * rb, 27, r.x + fx * g - fy * 0.3, r.y + fy * g + fx * 0.3, 18); p.arms = 'point'; p.holding = 'cue'
         if (G.t >= 1370 && G.phase === 'aim') { // contact: đầu cơ chạm bi cái — cùng frame: bi lăn + vòng + tiếng "cạch"
           const pw = 1.4 + an_rand(r) * 1.4; cue.vx = dx / d * pw; cue.vy = dy / d * pw; G.phase = 'roll'
           an_contact('tap', { x: cue.x, y: cue.y, z: 24 }, null, 0.3, 'clack', 0.8); an_log('cue')
