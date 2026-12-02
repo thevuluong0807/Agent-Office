@@ -83,6 +83,20 @@ export function buildLive(ps, terms, inbox, now = Date.now()) {
       }
     }
   }
+  // `worktree ps` only lists an agent once Orca has its status from a hook: a freshly opened CLI tab (or one whose
+  // status expired) is missing there, but `terminal list` already knows it runs an agent → add it as idle.
+  const seen = new Set((ps?.worktrees ?? []).flatMap((w) => (w.agents ?? []).map((a) => a.paneKey))), wsName = new Map((ps?.worktrees ?? []).map((w) => [w.worktreeId, w.displayName]))
+  for (const t of terms?.terminals ?? []) {
+    const id = `${t.tabId}:${t.leafId}`
+    if (!t.agentIdentity || t.orphaned || seen.has(id)) continue
+    agents.push({
+      id, parent: null,
+      title: clip(t.title || t.agentIdentity, 60),
+      workspace: clip(wsName.get(t.worktreeId) ?? (t.worktreePath ? path.basename(t.worktreePath) : null), 60),
+      wsId: t.worktreeId ?? t.worktreePath ?? null,
+      agentType: t.agentIdentity, state: 'done', outcome: null, tool: null, toolInput: null, prompt: null, said: null, since: null
+    })
+  }
   const messages = []
   for (const m of inbox?.messages ?? []) {
     const at = parseTime(m.created_at)

@@ -35,6 +35,13 @@ assert.equal(live.messages[0].to, null, 'dispatch address has no pane')
 assert.equal(live.messages[0].thread, 't')
 assert.equal(buildLive(ps, terms, null).messages.length, 0, 'missing inbox is fine')
 assert.equal(live.agents.length, 4, 'dead PTY dropped, in-process subagent listed')
+{ // a CLI tab Orca has no hook status for yet comes from `terminal list`, as idle, in its workspace
+  const t2 = { terminals: [...terms.terminals, { tabId: 't4', leafId: 'l4', title: 'Tab mới', agentIdentity: 'claude', worktreeId: 'folder:alpha' },
+    { tabId: 't1', leafId: 'l1', agentIdentity: 'claude' }, { tabId: 't5', leafId: 'l5', agentIdentity: 'claude', orphaned: true }] }
+  const n = buildLive(ps, t2, null, NOW).agents.filter((a) => a.id === 't4:l4' || a.id === 't1:l1')
+  assert.equal(n.length, 2, 'new tab added once, known pane not duplicated, orphan skipped')
+  assert.deepEqual([n[1].title, n[1].workspace, n[1].state], ['Tab mới', 'Alpha', 'done'])
+}
 const inproc = live.agents.find((a) => a.id === 't3:l3#x1')
 assert.equal(inproc.parent, 't3:l3', 'in-process subagent hangs off its parent pane')
 assert.equal(inproc.title, 'Design-Agent')
