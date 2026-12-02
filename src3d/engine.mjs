@@ -529,7 +529,7 @@ function dispose(o) {
 
 /** Camera: perspective from DIR; distance chosen so the content box (floor .. wall top) fills the frame between the
  *  bars with ≤ 4% margin (bisection, cached per bounds/size); zoom = camera.zoom, pan/insets = view offset (css px). */
-function fitCamera(cb, W, H, insets, zoom, pan, yTop = 2.7, fill = 0.96) {
+function fitCamera(cb, W, H, insets, zoom, pan, yTop = 2.7, fill = 0.96, sb = cb) {
   stepYaw(); dirFor(yawNow, camDir)
   const cam = R.camera, top = insets.top, availH = Math.max(40, H - top - insets.bottom)
   const c = new THREE.Vector3((cb.minX + cb.maxX) / 2, 1.0, (cb.minY + cb.maxY) / 2)
@@ -558,8 +558,11 @@ function fitCamera(cb, W, H, insets, zoom, pan, yTop = 2.7, fill = 0.96) {
   cam.zoom = zoom
   cam.setViewOffset(W, H, -(pan.x + offX), -(pan.y + offY), W, H)
   // zoom = FOV only (the camera stays at fitD): clip planes hug the content box, never depend on zoom
-  // (was far = fitD/zoom + 120: big floors → fitD ≫ 120 → zooming in clipped the whole scene away)
-  const span = Math.hypot(cb.maxX - cb.minX, cb.maxY - cb.minY, yTop + 3) / 2 + 4
+  // (was far = fitD/zoom + 120: big floors → fitD ≫ 120 → zooming in clipped the whole scene away).
+  // Span = farthest corner of the WHOLE floor (sb) from the look-at point: cb is only the desk framing, so walls and
+  // rooms at the floor's far edge lay outside it and got far-clipped when zoomed into them.
+  const span = Math.hypot(Math.max(c.x - Math.min(sb.minX, cb.minX), Math.max(sb.maxX, cb.maxX) - c.x),
+    Math.max(c.z - Math.min(sb.minY, cb.minY), Math.max(sb.maxY, cb.maxY) - c.z), yTop + 4) + 4
   cam.near = Math.max(0.5, R.fitD - span); cam.far = R.fitD + span
   cam.updateProjectionMatrix()
 }
@@ -637,7 +640,7 @@ export function frame(ctx) {
   ph.light = performance.now() - tL
   warmStep()
   idleWork(ctx.busy)
-  fitCamera(ctx.bounds, W, H, ctx.insets, ctx.zoom, ctx.pan, ctx.fitTop, ctx.fill)
+  fitCamera(ctx.bounds, W, H, ctx.insets, ctx.zoom, ctx.pan, ctx.fitTop, ctx.fill, L.bounds ?? ctx.bounds)
   if (R.merging) mergeStep()
   const tB = performance.now(); bootStep(); ph.boot = performance.now() - tB
   R.renderer.info.reset()
