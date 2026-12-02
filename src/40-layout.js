@@ -80,7 +80,10 @@ function defaultLayout(list) {
   // PLAN 10.10: amenity zones between project zones (creative, green, games, café bar, phone booths), cycling
   const KINDS = ['fun', 'green', 'creative', 'cafe', 'booth'], nFunc = Math.max(1, zones.length - 1) // games first: billiards + TV show up even with 2 projects (10.18)
   for (let i = nFunc - 1; i >= 0; i--) zones.splice(Math.min(i + 1, zones.length), 0, { func: KINDS[i % KINDS.length], ms: [], sizes: [] })
-  const dims = (z, cols) => z.func ? { w: 4.4, d: 4 }
+  // 1 meeting room per 3 project zones (the glass one in the open space counts): extra ones after every 3rd project
+  const nProj = zones.filter((z) => !z.func).length
+  for (let k = Math.ceil(nProj / 3) - 1; k >= 1; k--) { const at = zones.findIndex((z, i) => !z.func && zones.slice(0, i + 1).filter((q) => !q.func).length === k * 3); zones.splice(at + 1, 0, { func: 'meet', ms: [], sizes: [] }) }
+  const dims = (z, cols) => z.func === 'meet' ? ft_MEET_BOX : z.func ? { w: 4.4, d: 4 }
     : { w: cols * 4 + (cols - 1) * 1.5 + 1.6, d: 5.3 + (Math.ceil(z.sizes.length / cols) - 1) * 5 }
   const Y0 = 5.2 // open-space band 0..4 + aisle
   // The iso view's size grows with floor W + D, so pick each zone's shape (1 or 2 cluster columns) and how zones are
@@ -104,7 +107,12 @@ function defaultLayout(list) {
   for (let mask = 0; mask < 1 << multi.length; mask++) {
     const colsOf = zones.map(() => 1)
     multi.forEach((zi, b) => { if (mask >> b & 1) colsOf[zi] = 2 })
-    for (let cuts = 0; cuts < cutsMax; cuts++) { const r = pack(colsOf, cuts); if (!best || r.score < best.score) best = r }
+    const tryCuts = (cuts) => { const r = pack(colsOf, cuts); if (!best || r.score < best.score) best = r }
+    if (zones.length <= 11) for (let cuts = 0; cuts < cutsMax; cuts++) tryCuts(cuts)
+    else { // many zones: 2^(n-1) splits is too many → C columns of about equal height, C = 1..n
+      const hs = zones.map((z, i) => dims(z, colsOf[i]).d + AISLE), tot = hs.reduce((a, b) => a + b, 0)
+      for (let C = 1; C <= zones.length; C++) { let cuts = 0, h = 0; hs.forEach((v, i) => { if (i && h + v / 2 > tot / C) { cuts |= 1 << (i - 1); h = 0 } h += v }); tryCuts(cuts) }
+    }
   }
   zones.forEach((z, i) => Object.assign(z, best.pos[i]))
   const w = Math.max(19.5, best.fw), d = best.fd // the open-space band (meeting room + pantry + lounge) needs ~19,5 tiles
@@ -134,6 +142,7 @@ function defaultLayout(list) {
     booth: ['#3e4652', [['phoneBooth', 0.5, 0.4], ['phoneBooth', 2.6, 0.4], ['plant', 1.7, 2.6], ['bench', 1.4, 2.9]]],
   }
   zones.forEach((z) => {
+    if (z.func === 'meet') return ft_meetBox(put, z)
     if (z.func) {
       const [tint, list] = FUNC[z.func]
       put('rug', z.x, z.y, { w: z.w, d: z.d, tint })
@@ -144,15 +153,7 @@ function defaultLayout(list) {
     const tint = z.key ? colorOf(z.key) : null, title = z.ms.find((a) => a && !a.parent)?.workspace ?? ''
     // PLAN 10.11: no rug/border — the zone is enclosed by black-framed glass with one door onto the shared aisle
     // (top edge), and a doorSign beside the door on the aisle side
-    const x0 = z.x - 0.3, y0 = z.y - 0.25, x1 = z.x + z.w + 0.3, y1 = z.y + z.d
-    const edge = (len, at) => { const n = Math.max(1, Math.round(len)); for (let i = 0; i < n; i++) at(i * len / n, len / n) }
-    const doorAt = Math.min(1, Math.max(0, Math.round(x1 - x0) - 2))
-    edge(x1 - x0, (o, k) => put('glass', x0 + o, y0, Math.round(o / k) === doorAt ? { door: true } : null))
-    edge(x1 - x0, (o) => put('glass', x0 + o, y1 - 0.05))
-    edge(y1 - y0, (o) => put('glass', x0, y0 + o, { rot: 1 }))
-    edge(y1 - y0, (o) => put('glass', x1 - 0.05, y0 + o, { rot: 1 }))
-    if (title) put('doorSign', x0 + (doorAt + 1) * (x1 - x0) / Math.max(1, Math.round(x1 - x0)) + 0.05, y0 - 0.06, { text: title, tint })
-    put('plant', z.x + z.w - 0.95, z.y); put('floorLamp', z.x + 0.05, z.y + z.d - 0.55)
+    ft_glassBox(put, z, title, tint)
     if (z.w >= 5) put('planter', z.x + z.w / 2 - 1, z.y + z.d - 0.6)
     let m = 0
     z.sizes.forEach((size, i) => {
@@ -168,6 +169,28 @@ function defaultLayout(list) {
     })
   })
   return { rooms: [room], furniture: F }
+}
+
+/** Black-framed glass enclosure around zone box z {x,y,w,d} (room coords): door on the top edge (shared aisle),
+ *  doorSign beside it, plant + floor lamp in the corners. `put(type, x, y, extra)`. */
+function ft_glassBox(put, z, title, tint) {
+  const x0 = z.x - 0.3, y0 = z.y - 0.25, x1 = z.x + z.w + 0.3, y1 = z.y + z.d
+  const edge = (len, at) => { const n = Math.max(1, Math.round(len)); for (let i = 0; i < n; i++) at(i * len / n, len / n) }
+  const doorAt = Math.min(1, Math.max(0, Math.round(x1 - x0) - 2))
+  edge(x1 - x0, (o, k) => put('glass', x0 + o, y0, Math.round(o / k) === doorAt ? { door: true } : null))
+  edge(x1 - x0, (o) => put('glass', x0 + o, y1 - 0.05))
+  edge(y1 - y0, (o) => put('glass', x0, y0 + o, { rot: 1 }))
+  edge(y1 - y0, (o) => put('glass', x1 - 0.05, y0 + o, { rot: 1 }))
+  if (title) put('doorSign', x0 + (doorAt + 1) * (x1 - x0) / Math.max(1, Math.round(x1 - x0)) + 0.05, y0 - 0.06, { text: title, tint })
+  put('plant', z.x + z.w - 0.95, z.y); put('floorLamp', z.x + 0.05, z.y + z.d - 0.55)
+  return { x0, y0, x1, y1 }
+}
+const ft_MEET_BOX = { w: 4.4, d: 4.2 } // meeting table 2 × 1,3 + 8 chairs (ft_MEET_SEATS) with walking room
+/** Extra glass meeting room in zone box z: table centred, chairs come from ft_MEET_SEATS. */
+function ft_meetBox(put, z) {
+  const b = ft_glassBox(put, z, 'Phòng họp', '#7d8aa6')
+  put('meeting', z.x + (z.w - 2) / 2, z.y + 1.4); put('ringChandelier', z.x + z.w / 2 - 0.3, z.y + 1.45); put('downlight', z.x + 0.6, z.y + 0.6)
+  return b
 }
 
 /** PLAN 10.12: direction of a desk = side of the desk the chair is on (sitter looks at the screens across it).
@@ -358,7 +381,11 @@ function ft_zoneAt(items, roomId, pt) {
 /** Lengthen zone Z by dy at its front edge: everything at/after that edge in the zone's column moves down, the side
  *  glass is extended with new panes (via `addPane`), the room grows. Runtime only: it shrinks back when not needed. */
 function ft_growZone(room, items, Z, dy, addPane) {
-  for (const i of items) if (i.room === room.id && i.wy >= Z.y1 - 0.2 && i.wx < Z.x1 + 0.5 && i.wx + i.w > Z.x0 - 0.5) i.wy += dy
+  // the column widens until it holds whole items: a zone straddling its edge moves as one piece (no torn glass)
+  const below = items.filter((i) => i.room === room.id && i.wy >= Z.y1 - 0.2)
+  let a = Z.x0 - 0.5, b = Z.x1 + 0.5, moved
+  do { moved = false; for (const i of below) if (i.wx < b && i.wx + i.w > a && (i.wx < a || i.wx + i.w > b)) { a = Math.min(a, i.wx); b = Math.max(b, i.wx + i.w); moved = true } } while (moved)
+  for (const i of below) if (i.wx < b && i.wx + i.w > a) i.wy += dy
   for (let k = 0; k < Math.ceil(dy); k++) {
     const y = Z.y1 + k * dy / Math.ceil(dy), len = dy / Math.ceil(dy)
     addPane(Z.x0 - 0.05, y, len); addPane(Z.x1 - 0.05, y, len)
@@ -366,6 +393,15 @@ function ft_growZone(room, items, Z, dy, addPane) {
   Z.y1 += dy; room.d += dy
 }
 
+/** Runtime zone: free floor (else a new strip at the room front) for a box + 1-tile aisle around it; `build(put, z)`
+ *  furnishes it via virtual items with ids auto:<key>:<n> (stable across recomputes). Returns the glass bounds. */
+function ft_newZone(r, items, add, key, box, build) {
+  const q = ft_freeSpot(r, items, box.w + 2.6, box.d + 2.25, false)
+  const z = { x: q.x - r.x + 1.3, y: q.y - r.y + 1.25, w: box.w, d: box.d }
+  let n = 0
+  const b = build((type, x, y, extra) => add({ id: `auto:${key}:${n++}`, type, room: r.id, x, y, rot: 0, ...extra }, true), z)
+  return { x0: b.x0 + r.x, y0: b.y0 + r.y, x1: b.x1 + r.x, y1: b.y1 + r.y } // absolute, like ft_zoneAt
+}
 function getLayout() {
   if (ft_layout) return ft_layout
   const c = office?.config ?? {}, theme = c.theme ?? {}, list = members()
@@ -422,6 +458,10 @@ function getLayout() {
     // same project already seated inside a glass zone → the new desk goes in that zone; full → the zone grows a row
     const anchor = boss ?? mates[0], Z = anchor && ft_zoneAt(items, r.id, { x: anchor.wx + anchor.w / 2, y: anchor.wy + anchor.d / 2 })
     let p = Z && ft_freeSpot(r, items, def.w, def.d, true, near, Z)
+    if (!anchor && !ag?.parent) { // a project with nobody seated yet → its own glass zone (not a lone desk in the aisle)
+      const zb = ft_newZone(r, items, add, 'zn:' + ws, { w: 5.6, d: 5.3 }, (put, z) => ft_glassBox(put, z, ag?.workspace ?? '', colorOf(ws)))
+      p = ft_freeSpot(r, items, def.w, def.d, true, null, zb)
+    }
     if (Z && !p) {
       let n = 0
       ft_growZone(r, items, Z, def.d + 2.5, (x, y, len) => add({ id: `auto:zg:${Z.x0}:${Z.y0}:${n++}`, type: 'glass', room: r.id, x: x - r.x, y: y - r.y, rot: 1 }, true) || Object.assign(items[items.length - 1], { d: len }))
@@ -430,11 +470,18 @@ function getLayout() {
     p ??= ft_freeSpot(r, items, def.w, def.d, true, near)
     add({ id: 'auto:' + id, type: 'desk', room: r.id, x: p.x - r.x, y: p.y - r.y, rot: 0, agent: id }, true)
   }
+  // 1 meeting room per 3 project zones (stored layouts: projects added after the layout was saved)
+  for (const r of rooms) {
+    const projs = new Set([...desks.values()].filter((d) => d.room === r.id).map((d) => ft_wsOf(agentOf.get(d.agent))))
+    let n = items.filter((i) => i.type === 'meeting' && i.room === r.id).length
+    while (n && n < Math.ceil(projs.size / 3)) ft_newZone(r, items, add, 'mt:' + n++, ft_MEET_BOX, ft_meetBox)
+  }
   if (c.logo && !items.some((i) => i.type === 'logo'))
     add({ id: 'auto:logo', type: 'logo', room: rooms[0].id, x: Math.max(0, rooms[0].w / 2 - 1), y: 0, rot: 0, img: c.logo }, true)
 
   const seats = new Map()
-  for (const t of items) if (t.type === 'meeting' && !seats.has(t.room)) seats.set(t.room, ft_MEET_SEATS.map(([dx, dy]) => ({ x: t.wx + dx, y: t.wy + dy })))
+  // every meeting table of the room, in order (1 room per 3 projects): a meeting fills the first table, spills to the next
+  for (const t of items) if (t.type === 'meeting') { if (!seats.has(t.room)) seats.set(t.room, []); seats.get(t.room).push(...ft_MEET_SEATS.map(([dx, dy]) => ({ x: t.wx + dx, y: t.wy + dy }))) }
   // the room door (left wall) must not sit inside a zone's glass or furniture: slide it along the wall to the
   // nearest clear 1,2-tile band (agents enter/leave through it)
   for (const r of rooms) {

@@ -557,7 +557,10 @@ function fitCamera(cb, W, H, insets, zoom, pan, yTop = 2.7, fill = 0.96) {
   R.zc = [W / 2 + offX, H / 2 + offY] // fixed point of camera.zoom (before pan)
   cam.zoom = zoom
   cam.setViewOffset(W, H, -(pan.x + offX), -(pan.y + offY), W, H)
-  cam.near = Math.max(0.5, R.fitD - 80); cam.far = R.fitD / Math.max(0.25, zoom) + 120 // zoomed far out still in range
+  // zoom = FOV only (the camera stays at fitD): clip planes hug the content box, never depend on zoom
+  // (was far = fitD/zoom + 120: big floors → fitD ≫ 120 → zooming in clipped the whole scene away)
+  const span = Math.hypot(cb.maxX - cb.minX, cb.maxY - cb.minY, yTop + 3) / 2 + 4
+  cam.near = Math.max(0.5, R.fitD - span); cam.far = R.fitD + span
   cam.updateProjectionMatrix()
 }
 

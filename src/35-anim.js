@@ -49,6 +49,8 @@ const an_QUIET = new Set(['typing', 'tick', 'page', 'pen', 'chair', 'knock'])
 const an_rec = new Map() // id -> rec (thành viên + subagent)
 const an_amap = new Map() // id -> agent của frame này
 const an_desk = new Map(), an_meet = new Map(), an_coffee = new Map() // theo L
+/** Bàn họp gần điểm (x, y) nhất trong phòng (1 phòng họp / 3 project). */
+const an_meetNear = (room, x, y) => { let b = an_meet.get(room), bd = Infinity; for (const it of an_L?.items ?? []) if (it.type === 'meeting' && it.room === room) { const d = Math.hypot(it.wx + it.w / 2 - x, it.wy + it.d / 2 - y); if (d < bd) { bd = d; b = it } } return b }
 const an_items = new Map() // item id -> lò xo {b,bv,sq,sqv,tl,tlv,steam}
 const an_doors = new Map() // room id -> {o, v, until}
 const an_seen = new Set(), an_old = new Set() // id tin đã thấy; tin có sẵn lúc mở file
@@ -733,7 +735,7 @@ function an_start2(r, sc) {
     if (!s) { r.sc = null; return }
     sc.spot = s; sc.tx = s.x; sc.ty = s.y
   } else if (sc.k === 'slam') {
-    const it = sc.meet ? an_meet.get(r.room) : an_desk.get(r.id)
+    const it = sc.meet ? an_meetNear(r.room, r.x, r.y) : an_desk.get(r.id)
     if (!it) { r.sc = null; return }
     const h = it.def?.h ?? (it.type === 'meeting' ? 18 : 22)
     sc.item = it
@@ -1467,7 +1469,7 @@ function an_update(id, a, home, meetSeat, room, ms, s, L, exiting = false) {
   const atHome = Math.hypot(r.x - home.x, r.y - home.y) < 0.05
   p.act = atHome || meetSeat ? 'sit' : 'stand'; p.arms = 'idle'
   if (meetSeat && Math.hypot(r.x - meetSeat.x, r.y - meetSeat.y) < 0.05) {
-    const it = an_meet.get(room.id)
+    const it = an_meetNear(room.id, r.x, r.y)
     if (it) an_faceTo(r, it.wx + it.w / 2, it.wy + it.d / 2)
     const last = an_lastSpeaker()
     if (last === id) {
