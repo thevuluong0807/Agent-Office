@@ -54,6 +54,9 @@ function an_play(name, pan, vol) {
     case 'ding': tone('sine', 1760, 1750, 0.002, 0.35, 0.9); tone('sine', 2637, 2630, 0.002, 0.12, 0.6); break // lò vi sóng "ting"
     case 'fridge': noise('lowpass', 500, 300, 0.7, 0.02, 0.35, 0.18); tone('sine', 90, 70, 0.01, 0.2, 0.25); break // cửa tủ lạnh
     case 'chair': tone('sawtooth', 340, 420, 0.05, 0.03, 0.25); noise('bandpass', 900, 1300, 12, 0.05, 0.12, 0.25); break
+    case 'ring': for (let i = 0; i < 2; i++) for (let j = 0; j < 6; j++) tone('square', j % 2 ? 1320 : 1180, j % 2 ? 1320 : 1180, 0.002, 0.08, 0.045, t + i * 0.55 + j * 0.05); break // 0.9: chuông điện thoại 2 hồi
+    case 'ping': tone('sine', 880, 880, 0.002, 0.3, 0.12); tone('sine', 1320, 1320, 0.002, 0.3, 0.2, t + 0.1); break // 0.9: tin nhắn tới
+    case 'chat': for (let i = 0; i < 3; i++) tone('triangle', 260 + R() * 160, 220 + R() * 120, 0.01, 0.06, 0.07, t + i * 0.09); break // 0.9: lầm bầm trò chuyện (rất nhỏ)
     default: tone('sine', 440, 440, 0.005, 0.3, 0.08)
   }
   an_voices++

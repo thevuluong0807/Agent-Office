@@ -59,7 +59,7 @@ export function drawFace(ctx, species, expr, t = 0, opts = {}) {
   ctx.save(); ctx.translate(FACE_C, FACE_C - 3.5 * FACE_K); ctx.scale(FACE_K, FACE_K); ctx.lineCap = 'round'; ctx.lineJoin = 'round' // features raised: the chin sinks into the collar in 3D
   try {
     const [rx] = S.head, my = S.muzzle ? S.muzzle[2] : 5
-    if (S.mark === 'stripes') for (let i = -1; i <= 1; i++) ds_curve(i * 4.2, -13.5, i * 4.6, -9.5, i * 3.8, -6.5, pal.patch, 2.6)
+    if (S.mark === 'stripes') for (let i = -1; i <= 1; i++) ds_curve(i * 3.6, -8.7, i * 3.9, -7.4, i * 3.3, -6, pal.patch, 2.2) // whole stripe inside the decal (top edge = −10)
     if (E.tint === 'rage') { ctx.fillStyle = '#ff3b3b38'; ctx.beginPath(); ctx.ellipse(0, 0, rx, 15, 0, 0, 7); ctx.fill() }
     if (S.cheeks) for (const sd of [-1, 1]) { ctx.fillStyle = 'rgba(255,240,220,0.22)'; ctx.beginPath(); ctx.ellipse(sd * 10, 6, 7, 5, 0, 0, 7); ctx.fill() }
     if (S.muzzle && !part) { ctx.fillStyle = pal.muzzle; ctx.beginPath(); ctx.ellipse(0, S.muzzle[2], S.muzzle[0], S.muzzle[1], 0, 0, 7); ctx.fill() }
@@ -68,7 +68,10 @@ export function drawFace(ctx, species, expr, t = 0, opts = {}) {
       ctx.beginPath(); ctx.moveTo(-w, ny - 1.2); ctx.quadraticCurveTo(0, ny - (cat ? 2 : 2.6), w, ny - 1.2); ctx.quadraticCurveTo(0, ny + (cat ? 1.4 : 2.2), -w, ny - 1.2)
       ctx.fillStyle = pal.nose; ctx.fill(); ds_ell(-0.8, ny - 1.5, 0.9, 0.5, '#ffffffaa', 0)
     }
-    if (S.whiskers && !part) for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) ds_curve(sd * 4.5, my + i * 1.4, sd * 10, my - 0.6 + i * 1.8, sd * 15.5, my - 1.4 + i * 2.6, 'rgba(255,255,255,0.85)', 0.45)
+    if (S.whiskers && !part) { // white on dark fur, soft grey on light fur (screamcat); starts from the muzzle edge
+      const f = parseInt((pal.fur ?? '#888').slice(1, 7), 16), lum = ((f >> 16) * 0.3 + ((f >> 8) & 255) * 0.59 + (f & 255) * 0.11) / 255, wc = lum > 0.8 ? 'rgba(150,135,128,0.9)' : 'rgba(255,255,255,0.9)'
+      for (const sd of [-1, 1]) for (let i = 0; i < 3; i++) ds_curve(sd * 5, my - 1 + i * 1.5, sd * 10.5, my - 1.4 + i * 1.8, sd * 15.5, my - 2 + i * 2.6, wc, 0.5)
+    }
     // eyes (frog eyes are 3D domes; pig eyes hidden under its 3D shades unless the expression needs them)
     let eyes = typeof ds_eyeStyle === 'function' ? ds_eyeStyle(P, { species, pal }, expr, opts.eyesOver ?? null) : S.eyes
     if (eyes && S.real && MILD.has(expr) && !opts.eyesOver) eyes = E.eyes ?? S.eyes

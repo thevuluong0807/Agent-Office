@@ -19,6 +19,9 @@
 - V3-M4 9.11 bản 3D: 5 loài meme thật giữ mặt đặc trưng ở biểu cảm nhẹ (mèo hét luôn há mồm nanh, chó mắt chấm, chihuahua mắt lồi, heo kính đen, mèo cam lim dim); đầu ×1,25 chunky; subagent ×0,9 + ăng-ten màu sếp (10.8).
 - V3-M5 nhận diện 3D (phản tư tự chấm): chihuahua (trước: giống mèo → sau: tai dơi, mắt lồi xa nhau, mõm mũi đen) ĐẠT; mèo hét (trước: cau mày, miệng nhỏ → sau: mắt cung, miệng há dọc 3D có lưỡi + nanh) ĐẠT; chó (tai dài rủ, mõm, mắt chấm) ĐẠT; heo (kính to ôm mắt, mõm hồng) ĐẠT; mèo cam ĐẠT.
 
+- V0.9-M1 rà soát loài (khớp / lệch / sửa): khớp — đầu lún vào thân (headC = 0,7·ry, cổ áo ôm đường nối), bụng là oval vertex-colour (hết loang), mèo có đầu dẹt má rộng + gò mõm + mũi 3D, mặt decal cùng chất vinyl; lệch — vệt đỉnh đầu mèo cam do sọc decal bị cắt mép trên và decal thiếu sheen; sửa — rút sọc vào trong decal, thêm sheen, tai trong thành tấm mỏng trên mặt trước tai.
+- V0.9-M2 trong văn phòng: mèo ngồi gõ, tay với tới bàn phím, không xuyên thân (design-work-smug2/scream.png); DIMS/vai/độ dài tay giữ nguyên nên không cần REQ.
+
 ## Artifact
 - dev/fixture-design.office.json (8 agent, 4 agentType, 2 subagent, 2 phòng, đủ 13 type đồ), dev/fixture-design-compat.office.json (bản gốc dev/fixture.office khôi phục từ step0.html)
 - dev/out/design-all.png, design-compat.png, design-personas.{js,png} (17 tính cách × 4 expr), design-poses2.{js,png} (act/arms/expr/fx/holding/look/squash/reach), design-ui.{js,png} (toolbar + 2 card), design-perf.js (đo thời gian vẽ)
@@ -152,3 +155,13 @@
   - done 2,84 → 1,88 s.
   - full 2,93 → 4,47 s: chậm đi vì engine chờ làm ấm sau done (REQ Feature).
 - **Ảnh:** dev/out/design-cold-before.png và design-cold-after.png, khác 0,07% điểm ảnh (nhân vật động, đồng hồ).
+
+## Handoff vòng 0.9 (mèo + rà soát loài)
+- **File:** src3d/mascot.mjs (shapePt/shapeGeo/BODY/tubeGeo, HS, FACE3D mèo, skinRig hỗ trợ `mesh.userData.mix` + thuộc tính hình `mixw` để pha màu theo đỉnh, tai mèo, đuôi mèo, miệng hét, đuôi hải ly); src3d/faces.mjs (ria xám trên lông sáng, sọc trán nằm gọn trong decal). Không sửa src/25-mascot.js, materials.mjs, furniture.mjs.
+- **Mọi loài thú:** thân là một quả trứng (vai rộng hơn 7 %), bụng là oval mềm nướng vào vertex colour (bỏ quả cầu bụng thứ hai, hết z-fight). Đầu hạ xuống: headC = 0,7·ry thay vì 0,85·ry. Cổ áo hình xuyến ôm đúng đường nối đầu/thân, thẻ agentType bám theo. Decal mặt dùng MeshPhysical cùng clearcoat/sheen với vinyl, bán kính 1,008 thay vì 1,015. headY tính theo HS.
+- **Mèo:** đầu dẹt đỉnh, má rộng, gò mõm (cùng một phép biến dạng cho đầu, decal, tai, mũi và miệng). Mèo cam bỏ mõm cầu và má cầu rời, mõm/ria/miệng vẽ trên decal. Mũi 3D bóng nằm trên mặt đầu. Mảng đen mèo hét nướng vào đầu (mixw), không còn vỏ cầu. Tai tam giác có tấm trong màu hồng/kem. Đuôi to thuôn, cong chữ S sát lưng (mèo cam có vằn). Miệng hét thu vào mặt, không trễ xuống cằm.
+- **Hợp đồng rig:** không đổi. Khớp, DIMS, vai, độ dài tay, setExpr và species giữ nguyên. Thêm tuỳ chọn: `mesh.userData.mix` (THREE.Color) và attribute `mixw` được skinRig đọc. Số draw mỗi mèo: 2 (body skinned + decal mặt); chó/chihuahua: 3.
+- **Kiểm tra:** `node build.mjs`. Lưới loài: `(echo "window.DZ_SP=['screamcat','smugcat'];"; cat dev/out/design-zoo.js) > dev/out/X.js; timeout 25 node dev/shot.mjs X dev/out/zoo.office.json 1400 900 100; SHOT=dev/out/X.png WS=2000,800 GPU=1 node --experimental-websocket dev/cdp.mjs file://$PWD/dev/out/X.html 8000 9471` (bỏ DZ_SP thì chụp mọi loài; DZ_COLS = [[yaw, expr], …]; DZ_NODECAL=1 ẩn decal). Ngồi gõ: `timeout 25 node dev/shot.mjs design-work dev/out/design-work.office.json 1280 760 100`, rồi `PRE="window.DW_ID='t0:l0';window.DW_ZOOM=6;window.O3D_YAW=135" SHOT=… GPU=1 node --experimental-websocket dev/cdp.mjs file://$PWD/dev/out/design-work.html 16000 9483`.
+- **Ảnh:** dev/out/cats-before.png (trước), dev/out/design-zoo-before.png (mọi loài trước), dev/out/design-cats-after.png (2 mèo × 6 biểu cảm + nghiêng + lưng), dev/out/design-zoo-a.png + design-zoo-b.png (mọi loài sau), dev/out/design-work-smug2.png + design-work-scream.png (ngồi gõ trong văn phòng).
+- **Ghi chú:** shot.mjs với `--virtual-time-budget` có lúc treo khi máy bận. Lệnh trên chỉ dùng shot.mjs để dựng HTML (timeout 25), còn ảnh chụp qua cdp GPU=1, khoảng 10 s.
+- **Còn mở:** (1) mép mảng đen mèo hét hơi nhoè do lưới đầu 32×20; muốn sắc hơn thì tăng lưới riêng cho loài này. (2) Chó/chihuahua giữ mõm cầu 3D + decal miệng riêng như vòng trước, đúng dáng mõm dài. (3) Gò mõm mèo chỉ nhẹ (6 %); tăng `CAT.bump[2]` nếu muốn rõ hơn.

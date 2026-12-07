@@ -12,22 +12,63 @@ const DIMS = { upper: 0.16, fore: 0.15, hipY: 0.24, shoulderY: 0.52, headY: 0.78
 const geo = new Map()
 const G = (k, make) => { let g = geo.get(k); if (!g) { g = make(); g.userData.shared = true; geo.set(k, g) } return g }
 const SPH = () => G('sph', () => new THREE.SphereGeometry(1, 16, 12)) // PLAN 10.10 segment budget
-/** Sphere narrowed toward the chin (taper 0..0.4) — chihuahua's triangular head. Decal uses the same taper. */
-function taperGeo(g0, taper) {
-  const g = g0.clone(), p = g.attributes.position
-  for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y < 0) { const k = 1 - taper * -y; p.setX(i, p.getX(i) * (1 - taper * 0.3 * -y)); p.setZ(i, p.getZ(i) * k) } }
+const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+/** Head shape (unit-sphere space, mutates v): taper = chin narrowing (chihuahua); top = flatter crown; cheek = wider lower
+ *  sides (cat cheeks); bump = [nx, ny, amount, sigma] soft mound (muzzle) along that direction. Decal + parts use the same map. */
+function shapePt(v, sh) {
+  const r = v.length() || 1, nx = v.x / r, ny = v.y / r, nz = v.z / r
+  if (sh.taper && ny < 0) { v.x *= 1 - sh.taper * 0.3 * -ny * r; v.z *= 1 - sh.taper * -ny * r }
+  if (sh.top && ny > 0) v.y *= 1 - sh.top * ny * ny
+  if (sh.cheek) { const k = sh.cheek * Math.exp(-(((ny + 0.28) / 0.4) ** 2)); v.z *= 1 + k; v.x *= 1 + k * 0.25 }
+  if (sh.bump) { const [bx, by, a, sg] = sh.bump, bl = Math.hypot(bx, by), d2 = (nx - bx / bl) ** 2 + (ny - by / bl) ** 2 + nz * nz; v.multiplyScalar(1 + a * Math.exp(-d2 / (sg * sg))) }
+  return v
+}
+const _sv = new THREE.Vector3()
+/** Shaped copy of a unit-sphere geometry; sh.patch = [dx, dy, dz, lo, hi] writes a soft 'mixw' weight (colour patch, skinRig). */
+function shapeGeo(g0, sh) {
+  const g = g0.clone(), p = g.attributes.position, w = sh.patch ? new Float32Array(p.count) : null
+  for (let i = 0; i < p.count; i++) {
+    _sv.fromBufferAttribute(p, i)
+    if (w) { const [dx, dy, dz, lo, hi] = sh.patch, l = Math.hypot(dx, dy, dz), r = _sv.length() || 1; w[i] = smooth(lo, hi, (_sv.x * dx + _sv.y * dy + _sv.z * dz) / l / r) }
+    shapePt(_sv, sh); p.setXYZ(i, _sv.x, _sv.y, _sv.z)
+  }
+  if (w) g.setAttribute('mixw', new THREE.BufferAttribute(w, 1))
   g.computeVertexNormals(); return g
 }
-const FACE = (taper = 0) => G('face' + taper, () => taperGeo(new THREE.SphereGeometry(1.015, 24, 12, Math.PI - 1.0, 2.0, Math.PI * 0.22, Math.PI * 0.56), taper))
-const HEAD = (taper = 0) => G('head' + taper, () => taperGeo(new THREE.SphereGeometry(1, 24, 16), taper)) // the one big silhouette keeps a bit more
+const FACE = (sh, k) => G('face' + k, () => shapeGeo(new THREE.SphereGeometry(1.008, 32, 16, Math.PI - 1.0, 2.0, Math.PI * 0.22, Math.PI * 0.56), sh))
+const HEAD = (sh, k) => G('head' + k, () => shapeGeo(new THREE.SphereGeometry(1, 32, 20), sh))
+/** Body: egg a little wider at the shoulders, belly = soft front oval baked as 'mixw' (no second shell → no z-fighting). */
+const BODY = () => G('body', () => {
+  const g = new THREE.SphereGeometry(1, 28, 18), p = g.attributes.position, w = new Float32Array(p.count)
+  for (let i = 0; i < p.count; i++) {
+    _sv.fromBufferAttribute(p, i); const d = _sv.x * 0.96 - _sv.y * 0.28
+    w[i] = smooth(0.6, 0.76, d)
+    const k = 1 + 0.07 * Math.max(0, _sv.y); p.setXYZ(i, _sv.x * k, _sv.y < 0 ? _sv.y * 0.94 : _sv.y, _sv.z * k)
+  }
+  g.setAttribute('mixw', new THREE.BufferAttribute(w, 1)); g.computeVertexNormals(); return g
+})
+/** Tapered tube along pts (r0 → r1) with optional stripe weights ('mixw', `bands` rings) — cat tails. */
+function tubeGeo(pts, r0, r1, bands = 0) {
+  const curve = new THREE.CatmullRomCurve3(pts), T = 18, R = 10, g = new THREE.TubeGeometry(curve, T, 1, R), p = g.attributes.position, w = new Float32Array(p.count), c = new THREE.Vector3()
+  for (let i = 0; i <= T; i++) {
+    const u = i / T, rad = r0 + (r1 - r0) * u; curve.getPointAt(u, c)
+    for (let j = 0; j <= R; j++) { const k = i * (R + 1) + j; _sv.fromBufferAttribute(p, k).sub(c).multiplyScalar(rad).add(c); p.setXYZ(k, _sv.x, _sv.y, _sv.z); w[k] = bands ? smooth(0.15, 0.45, Math.sin(u * Math.PI * 2 * bands)) * smooth(0.12, 0.3, u) : 0 }
+  }
+  g.setAttribute('mixw', new THREE.BufferAttribute(w, 1)); g.computeVertexNormals(); return g
+}
+/** Head placement: headC sits HS·ry above the neck pivot, so the lower head sinks into the shoulders (one silhouette). */
+const HS = 0.7
+const CAT = { top: 0.09, cheek: 0.1, bump: [0.98, -0.2, 0.06, 0.3] }
 /** Per-species 3D facial forms (PLAN 9.11 + Orches review): muzzle/nose/cheeks/ears/eyes/mouth cavity. Units in head radii. */
 const FACE3D = {
   chihuahua: { taper: 0.3, eyes3d: true, muzzle: [0.78, -0.3, 0.1, 0.075, 0.1], nose: '#0d0806', batEars: true },
   dog: { muzzle: [0.8, -0.32, 0.11, 0.08, 0.12], nose: '#1e1410', jowls: true, longEars: true },
-  smugcat: { muzzle: [0.86, -0.3, 0.065, 0.05, 0.08], nose: '#d98a86', cheeks3d: true },
-  screamcat: { screamMouth: true, nose: '#e98f9a', noseAt: [0.97, -0.08] },
+  // vòng 0.9: cats = shaped head (flat crown, cheeks, muzzle mound), decal muzzle/whiskers flush, small glossy 3D nose
+  smugcat: { shape: CAT, nose: '#d98a86', noseAt: [1, -0.04], catEars: true },
+  screamcat: { shape: { ...CAT, bump: [0.98, -0.1, 0.03, 0.3], patch: [-0.35, 1, -0.45, 0.57, 0.6] }, screamMouth: true, nose: '#e98f9a', noseAt: [1, 0.05], catEars: true },
   pig: { bigShades: true },
 }
+const shapeOf = (sp, F3) => F3.shape ?? (F3.taper ? { taper: F3.taper } : {})
 const CAP = (r, l) => G(`cap${r}|${l}`, () => new THREE.CapsuleGeometry(r, l, 4, 10))
 const CONE = (r, h) => G(`cone${r}|${h}`, () => new THREE.ConeGeometry(r, h, 12))
 
@@ -67,13 +108,19 @@ function fxTexture(k) {
 }
 
 /** Ears at the head (head-local, head centre = origin). Returns [earL, earR]. */
-function ears(sp, pal, rx, ry, mats, list, head) {
+function ears(sp, pal, rx, ry, mats, list, head, sh, rd) {
   const kind = SPECIES[sp]?.parts.ears, out = []
   if (!kind) return [grp('earL'), grp('earR')]
   const fur = mats.fur, inner = vinyl(pal.inner ?? pal.shade, list, { roughness: 0.6 })
   for (const sd of [-1, 1]) { // −1 = left (−Z), +1 = right (+Z)
     const e = grp(sd < 0 ? 'earL' : 'earR')
-    if (kind === 'up') {
+    if (FACE3D[sp]?.catEars) { // vòng 0.9: broad triangular cat ears on the crown corners, base sunk into the head, pink inner face
+      const q = shapePt(new THREE.Vector3(-0.05, 0.8, sd * 0.6).normalize(), sh)
+      e.position.set(q.x * rd, q.y * ry - 0.025, q.z * rx); e.rotation.set(sd * 0.5, 0, -0.12); e.scale.setScalar(Math.max(1, rx / 0.31))
+      const c = mesh(CONE(0.105, 0.2), sp === 'screamcat' && sd < 0 ? mats.patch : fur, 0, 0.08, 0); c.scale.set(0.42, 1, 1)
+      const ci = mesh(CONE(0.07, 0.13), inner, 0.03, 0.06, 0); ci.scale.set(0.12, 1, 1); ci.rotation.z = 0.217 // thin plate lying on the front slope (outer depth 0.044 over 0.2)
+      e.add(c, ci)
+    } else if (kind === 'up') {
       const big = sp === 'chihuahua' ? 1.55 : 1, splay = sp === 'chihuahua' ? 0.95 : 0.35
       e.position.set(-0.02, ry * 0.62, sd * rx * 0.62); e.rotation.x = sd * splay
       const c = mesh(CONE(0.075 * big, 0.17 * big), sp === 'screamcat' && sd < 0 ? mats.patch : fur, 0, 0.08 * big, 0); c.scale.set(0.5, 1, 1)
@@ -96,14 +143,18 @@ function ears(sp, pal, rx, ry, mats, list, head) {
 function tail(sp, pal, mats, list) {
   const kind = SPECIES[sp]?.parts.tail, t = grp('tail', -0.17, 0.08, 0)
   if (!kind) return t
-  if (kind === 'thin') {
+  if (kind === 'thin' && FACE3D[sp]?.catEars) { // vòng 0.9: thick tapered cat tail, rises in an S and curls at the tip; tabby rings on smugcat
+    const pts = [[0.03, 0, 0], [-0.06, 0, 0.01], [-0.11, 0.07, 0.04], [-0.12, 0.2, 0.07], [-0.08, 0.3, 0.09], [-0.02, 0.32, 0.08]].map((a) => new THREE.Vector3(...a))
+    const tm = mesh(G('catTail', () => tubeGeo(pts, 0.042, 0.026, 3)), sp === 'smugcat' ? mats.fur : mats.patch, 0, 0, 0); if (sp === 'smugcat') tm.userData.mix = new THREE.Color(pal.patch)
+    t.add(tm, mesh(SPH(), tm.material, -0.02, 0.32, 0.08, 0.027))
+  } else if (kind === 'thin') {
     const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(-0.12, 0.04, 0.02), new THREE.Vector3(-0.16, 0.18, 0.04), new THREE.Vector3(-0.1, 0.3, 0.03)])
     t.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.028, 10), sp === 'smugcat' || sp === 'screamcat' ? mats.patch : mats.fur))
   } else if (kind === 'curl' && sp === 'pig') {
     const pts = []; for (let i = 0; i < 16; i++) { const a = i * 0.7, r = 0.015 + i * 0.003; pts.push(new THREE.Vector3(-0.02 - i * 0.004, 0.02 + Math.sin(a) * r, Math.cos(a) * r)) }
     t.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 30, 0.011, 8), mats.muzzle))
   } else if (kind === 'curl') t.add(mesh(SPH(), mats.shade, -0.06, 0.08, 0, 0.06, 0.1, 0.06))
-  else if (kind === 'flat') { const p = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.03, 0.13), vinyl('#6e4a33', list, { roughness: 0.7 })); p.position.set(-0.12, -0.08, 0); p.rotation.z = 0.35; t.add(p) }
+  else if (kind === 'flat') { const p = new THREE.Mesh(RB(0.22, 0.035, 0.14, 0.017), vinyl('#6e4a33', list, { roughness: 0.7 })); p.position.set(-0.08, -0.1, 0); p.rotation.z = 0.75; t.add(p) } // paddle tail tucked against the seat (vòng 0.9)
   else if (kind === 'round') t.add(mesh(SPH(), mats.fur, -0.03, 0.02, 0, 0.055))
   return t
 }
@@ -126,7 +177,7 @@ function skinRig(root, bones, vcMat) {
     rel.multiplyMatrices(inv, m.matrixWorld)
     const g = m.geometry.clone().applyMatrix4(rel)
     if (!g.index) { const n = g.attributes.position.count, ix = new Uint32Array(n); for (let i = 0; i < n; i++) ix[i] = i; g.setIndex(new THREE.BufferAttribute(ix, 1)) }
-    parts.push({ g, c: mt.color, bi: idxOf.get(b) }); victims.push(m)
+    parts.push({ g, c: mt.color, mix: m.userData.mix, w: g.attributes.mixw, bi: idxOf.get(b) }); victims.push(m)
   })
   if (!parts.length) return
   let nv = 0, ni = 0
@@ -136,7 +187,10 @@ function skinRig(root, bones, vcMat) {
   for (const p of parts) {
     const n = p.g.attributes.position.count
     pos.set(p.g.attributes.position.array, ov * 3); nor.set(p.g.attributes.normal.array, ov * 3)
-    for (let i = 0; i < n; i++) { const k = (ov + i); col[k * 3] = p.c.r; col[k * 3 + 1] = p.c.g; col[k * 3 + 2] = p.c.b; si[k * 4] = p.bi; sw[k * 4] = 1 }
+    for (let i = 0; i < n; i++) { // mesh.userData.mix + geometry 'mixw' → per-vertex blend toward a second colour (belly, patch, stripes)
+      const k = (ov + i), t = p.mix && p.w ? p.w.getX(i) : 0, c = p.c, x = p.mix
+      col[k * 3] = t ? c.r + (x.r - c.r) * t : c.r; col[k * 3 + 1] = t ? c.g + (x.g - c.g) * t : c.g; col[k * 3 + 2] = t ? c.b + (x.b - c.b) * t : c.b; si[k * 4] = p.bi; sw[k * 4] = 1
+    }
     const ia = p.g.index.array; for (let i = 0; i < ia.length; i++) ix[oi + i] = ia[i] + ov
     ov += n; oi += ia.length; p.g.dispose()
   }
@@ -262,33 +316,36 @@ export function buildMascot(agent, traits, mats0, opt = {}) {
   const [hrx, hry] = S.head, rx = hrx * U, ry = hry * U, rd = rx * 0.92
 
   // ---- torso: chubby body, belly, collar by agentType ----
-  torso.add(mesh(SPH(), mats.fur, 0, 0.17, 0, 0.21, 0.21, 0.22))
-  torso.add(mesh(SPH(), mats.belly, 0.1, 0.16, 0, 0.12, 0.15, 0.16))
-  const collar = new THREE.Mesh(G('torus', () => new THREE.TorusGeometry(0.13, 0.022, 6, 18)), mats.collar); collar.position.y = 0.33; collar.rotation.x = Math.PI / 2; torso.add(collar)
-  const type = tr?.type
-  if (type === 'claude') { const b = mesh(CONE(0.08, 0.13), mats.collar, 0.13, 0.27, 0); b.rotation.z = Math.PI; b.scale.set(0.35, 1, 1); torso.add(b) }
-  else if (type === 'codex') for (const sd of [-1, 1]) { const b = mesh(CONE(0.045, 0.09), mats.collar, 0.14, 0.31, sd * 0.045); b.rotation.x = sd * Math.PI / 2; b.scale.set(0.5, 1, 1); torso.add(b) }
-  else if (type === 'gemini') torso.add(mesh(SPH(), vinyl('#f2c84b', list, { metalness: 0.6, roughness: 0.3 }), 0.14, 0.27, 0, 0.012, 0.035, 0.035))
-  else { const t2 = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.06), mats.collar); t2.position.set(0.12, 0.25, 0.06); torso.add(t2) }
+  // vòng 0.9: one egg body (belly baked as a soft vertex-colour oval), shoulders a bit wider; the head sinks into it and the
+  // collar hugs the seam, so head + body read as one toy instead of a ball on a stick
+  const bodyM = mesh(BODY(), mats.fur, 0, 0.17, 0, 0.215, 0.21, 0.225); bodyM.userData.mix = new THREE.Color(pal.belly ?? pal.fur); torso.add(bodyM)
+  const CY = 0.315, CR = 0.158 // collar ring at the head/body crease
+  const collar = new THREE.Mesh(G('torus2', () => new THREE.TorusGeometry(CR, 0.02, 8, 24)), mats.collar); collar.position.y = CY; collar.rotation.x = Math.PI / 2; collar.scale.set(1, 1.08, 1); torso.add(collar)
+  const type = tr?.type, TX = CR + 0.012
+  if (type === 'claude') { const b = mesh(CONE(0.07, 0.11), mats.collar, TX, CY - 0.06, 0); b.rotation.z = Math.PI; b.scale.set(0.35, 1, 1); torso.add(b) }
+  else if (type === 'codex') for (const sd of [-1, 1]) { const b = mesh(CONE(0.045, 0.09), mats.collar, TX, CY - 0.01, sd * 0.045); b.rotation.x = sd * Math.PI / 2; b.scale.set(0.5, 1, 1); torso.add(b) }
+  else if (type === 'gemini') torso.add(mesh(SPH(), vinyl('#f2c84b', list, { metalness: 0.6, roughness: 0.3 }), TX, CY - 0.045, 0, 0.012, 0.035, 0.035))
+  else { const t2 = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.11, 0.06), mats.collar); t2.position.set(TX - 0.01, CY - 0.06, 0.05); torso.add(t2) }
 
   // ---- head: volume + face decal + species parts ----
   const neck = grp('neck', 0, DIMS.headY - DIMS.hipY - 0.18, 0) // pivot ≈ chin
   head.position.set(0, 0, 0); neck.add(head); torso.add(neck); J.head = neck
-  const headC = grp('headC', 0, ry * 0.85, 0); head.add(headC)
-  const F3 = FACE3D[sp] ?? {}
-  headC.add(mesh(HEAD(F3.taper ?? 0), mats.fur, 0, 0, 0, rd, ry, rx))
-  const faceMat = new THREE.MeshStandardMaterial({ transparent: true, alphaTest: 0.35, roughness: 0.45, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }) // not in rig.mats: engine toggles transparency there
-  const face = mesh(FACE(F3.taper ?? 0), faceMat, 0, 0, 0, rd, ry, rx); face.renderOrder = 2; face.userData.noShadow = true; headC.add(face)
+  const headC = grp('headC', 0, ry * HS, 0); head.add(headC)
+  const F3 = FACE3D[sp] ?? {}, SH = shapeOf(sp, F3), shK = F3.shape || F3.taper ? sp : 'plain'
+  const surf = (x, y, z, out = 0) => { const v = shapePt(new THREE.Vector3(x, y, z).normalize(), SH); v.multiplyScalar(1 + out); return v.set(v.x * rd, v.y * ry, v.z * rx) } // head-surface point along a direction
+  const headM = mesh(HEAD(SH, shK), mats.fur, 0, 0, 0, rd, ry, rx); if (SH.patch) headM.userData.mix = new THREE.Color(pal.patch); headC.add(headM)
+  const faceMat = new THREE.MeshPhysicalMaterial({ transparent: true, alphaTest: 0.35, roughness: 0.48, clearcoat: 0.35, clearcoatRoughness: 0.45, sheen: 0.25, sheenRoughness: 0.6, sheenColor: '#ffffff', polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false }) // same finish as the vinyl; not in rig.mats: engine toggles transparency there
+  const face = mesh(FACE(SH, shK), faceMat, 0, 0, 0, rd, ry, rx); face.renderOrder = 2; face.userData.noShadow = true; headC.add(face)
   // ---- 3D facial forms ----
   const glossy = (c) => vinyl(c, list, { roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 })
   let mouthMat = null, scream = null
   if (F3.muzzle) {
     const [mx, my, sx, sy, sz] = F3.muzzle, mz = mesh(SPH(), mats.muzzle, rd * mx, ry * my, 0, sx, sy, sz); headC.add(mz)
     mouthMat = new THREE.MeshStandardMaterial({ transparent: true, alphaTest: 0.35, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false })
-    const md = mesh(FACE(), mouthMat, rd * mx, ry * my, 0, sx, sy, sz); md.renderOrder = 2; md.userData.noShadow = true; headC.add(md)
+    const md = mesh(FACE({}, 'plain'), mouthMat, rd * mx, ry * my, 0, sx, sy, sz); md.renderOrder = 2; md.userData.noShadow = true; headC.add(md)
     headC.add(mesh(SPH(), glossy(F3.nose), rd * mx + sx * 0.92, ry * my + sy * 0.55, 0, 0.03, 0.024, 0.04))
   }
-  if (F3.noseAt) headC.add(mesh(SPH(), glossy(F3.nose), rd * F3.noseAt[0], ry * F3.noseAt[1], 0, 0.016, 0.014, 0.024))
+  if (F3.noseAt) { const n = surf(F3.noseAt[0], F3.noseAt[1], 0); headC.add(mesh(SPH(), glossy(F3.nose), n.x - 0.006, n.y, 0, 0.016, 0.013, 0.024)) } // small glossy nose sitting on the muzzle mound
   if (F3.jowls) for (const sd of [-1, 1]) headC.add(mesh(SPH(), mats.fur, rd * 0.6, -ry * 0.46, sd * rx * 0.42, 0.085, 0.075, 0.095))
   if (F3.cheeks3d) for (const sd of [-1, 1]) headC.add(mesh(SPH(), vinyl(new THREE.Color(pal.fur).lerp(new THREE.Color('#fff1dc'), 0.25), list), rd * 0.6, -ry * 0.36, sd * rx * 0.46, 0.1, 0.085, 0.115))
   if (F3.eyes3d) for (const sd of [-1, 1]) { // huge wet bulging eyes, set far apart, pupils diverging
@@ -297,14 +354,15 @@ export function buildMascot(agent, traits, mats0, opt = {}) {
     headC.add(e)
   }
   if (F3.screamMouth) { // tall dark mouth cavity, pink tongue, two small fangs
-    scream = grp('scream', rd * 0.8, -ry * 0.45, 0)
-    scream.add(mesh(SPH(), vinyl('#f2b5bf', list, { roughness: 0.5 }), -0.004, 0, 0, 0.075, 0.19, 0.13)) // lips
-    scream.add(mesh(SPH(), vinyl('#2e0a12', list, { roughness: 0.9, clearcoat: 0 }), 0.012, 0, 0, 0.07, 0.17, 0.112))
-    scream.add(mesh(SPH(), vinyl('#f07a8c', list, { roughness: 0.35, clearcoat: 0.5 }), 0.05, -0.09, 0, 0.04, 0.065, 0.08))
-    for (const sd of [-1, 1]) { const f = mesh(CONE(0.016, 0.05), vinyl('#ffffff', list), 0.06, 0.13, sd * 0.06); f.rotation.z = Math.PI; scream.add(f) }
+    // vòng 0.9: set into the face (front only ~1 cm proud), top just under the nose, bottom above the collar
+    const m0 = surf(1, -0.36, 0); scream = grp('scream', m0.x - 0.045, m0.y, 0)
+    scream.add(mesh(SPH(), vinyl('#f2b5bf', list, { roughness: 0.5 }), 0, 0, 0, 0.055, 0.125, 0.1)) // lips
+    scream.add(mesh(SPH(), vinyl('#2e0a12', list, { roughness: 0.9, clearcoat: 0 }), 0.012, -0.004, 0, 0.05, 0.11, 0.084))
+    scream.add(mesh(SPH(), vinyl('#f07a8c', list, { roughness: 0.35, clearcoat: 0.5 }), 0.03, -0.06, 0, 0.035, 0.045, 0.062))
+    for (const sd of [-1, 1]) { const f = mesh(CONE(0.013, 0.04), vinyl('#ffffff', list), 0.045, 0.085, sd * 0.045); f.rotation.z = Math.PI; scream.add(f) }
     headC.add(scream)
   }
-  if (S.mark === 'patch') { const cap = new THREE.Mesh(G('capTop', () => new THREE.SphereGeometry(1.02, 32, 12, 0, Math.PI * 2, 0, Math.PI * 0.27)), mats.patch); cap.scale.set(rd, ry, rx); cap.rotation.z = -0.1; headC.add(cap) }
+  if (S.mark === 'patch' && !SH.patch) { const cap = new THREE.Mesh(G('capTop', () => new THREE.SphereGeometry(1.02, 32, 12, 0, Math.PI * 2, 0, Math.PI * 0.27)), mats.patch); cap.scale.set(rd, ry, rx); cap.rotation.z = -0.1; headC.add(cap) }
   if (S.mark === 'tuft') { const c = new THREE.CatmullRomCurve3([new THREE.Vector3(0, ry * 0.95, 0), new THREE.Vector3(0.03, ry * 1.25, 0), new THREE.Vector3(0.08, ry * 1.3, 0), new THREE.Vector3(0.07, ry * 1.18, 0)]); headC.add(new THREE.Mesh(new THREE.TubeGeometry(c, 12, 0.014, 8), mats.shade)) }
   if (S.snout) { // pig: short upturned snout + nostrils
     const sn = new THREE.Mesh(G('snout', () => new THREE.CylinderGeometry(0.075, 0.08, 0.07, 28)), mats.muzzle); sn.rotation.z = Math.PI / 2; sn.position.set(rd * 0.93, -ry * 0.18, 0); sn.scale.set(1, 1, 0.82); headC.add(sn)
@@ -354,7 +412,7 @@ export function buildMascot(agent, traits, mats0, opt = {}) {
       headC.add(e); out.push(e)
     }
     ;[earL, earR] = out
-  } else [earL, earR] = ears(sp, pal, rx, ry, mats, list, headC)
+  } else [earL, earR] = ears(sp, pal, rx, ry, mats, list, headC, SH, rd)
   J.earL = earL; J.earR = earR
   const lod = [], nAcc = headC.children.length, tAcc = torso.children.length // small details hidden when the head is tiny on screen
   // personality accessories on non-meme species (bear/mochi/beaver/frog/blob)
@@ -454,6 +512,6 @@ export function buildMascot(agent, traits, mats0, opt = {}) {
   const bones = [...new Set([scaleG, ...Object.values(J).filter((o) => o !== root), headC, shades, scream, ...(frogEyes ?? []), ...(frogEyes ?? []).map((d) => d.userData.lid)].filter(Boolean))]
   skinRig(root, bones, vcM)
   setExpr(tr?.personality && P ? P.idleExpr : 'neutral')
-  return { root, joints: J, dims: DIMS, mats: list, headY: (DIMS.headY - 0.18 + ry * 1.85 + (S.parts.ears === 'up' ? 0.12 : 0.04)) * s, setExpr, species: sp }
+  return { root, joints: J, dims: DIMS, mats: list, headY: (DIMS.headY - 0.18 + ry * (HS + 1) + (S.parts.ears === 'up' ? 0.12 : 0.04)) * s, setExpr, species: sp }
 }
 if (typeof window !== "undefined") window.__dsBuildMascot = buildMascot // used by dev/out/design7-species.js

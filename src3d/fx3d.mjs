@@ -26,11 +26,12 @@ function init(scene) {
     ball: inst(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: '#f4f4f0', roughness: 0.9, flatShading: true }), 16),
     ring: inst(new THREE.RingGeometry(0.82, 1, 40), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, blending: add, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }), 24, true),
     mail: inst(new THREE.BoxGeometry(0.42, 0.03, 0.29), new THREE.MeshStandardMaterial({ color: '#fbf7ee', roughness: 0.7 }), 24),
+    stack: inst(new THREE.BoxGeometry(0.24, 0.14, 0.3), new THREE.MeshStandardMaterial({ color: '#f6f0dc', roughness: 0.85 }), 16), // 0.9: chồng giấy đặt trên bàn (an_stacks)
     world: null, ver: -1, roomDoors: [], doorVer: -1,
   }
-  S.ball.castShadow = S.mail.castShadow = S.paper.castShadow = true
+  S.ball.castShadow = S.mail.castShadow = S.paper.castShadow = S.stack.castShadow = true
   const g = new THREE.Group(); g.name = 'fx3d'
-  g.add(S.paper, S.dust, S.glow, S.ball, S.ring, S.mail)
+  g.add(S.paper, S.dust, S.glow, S.ball, S.ring, S.mail, S.stack)
 
   scene.add(g)
 }
@@ -95,7 +96,7 @@ export function updateFx(scene, now, L, dt) {
     D.rotation.set(Math.sin(k * 9) * 0.25, Math.atan2(-(by - ay), bx - ax), Math.sin(k * 7) * 0.2); D.scale.setScalar(1)
     D.updateMatrix(); S.mail.setMatrixAt(nm++, D.matrix)
   }
-  for (const ml of an_mail) if (ml.on && nm < 24) put(ml.ax, ml.ay, ml.bx, ml.by, Math.min(1, (an_clock - ml.t0) / ml.dur), 46, 60)
+  for (const ml of an_mail) if (ml.on && !ml.ping && nm < 24) put(ml.ax, ml.ay, ml.bx, ml.by, Math.min(1, (an_clock - ml.t0) / ml.dur), 46, 60)
   for (const m of office?.live?.messages ?? []) {
     if (nm >= 24 || !an_old.has(m.id)) continue
     const age = now - m.at
@@ -104,6 +105,16 @@ export function updateFx(scene, now, L, dt) {
     if (A !== B) put(A.x, A.y, B.x, B.y, age / FLY_MS, 50, 50)
   }
   S.mail.count = nm; S.mail.instanceMatrix.needsUpdate = true
+  // ---- 0.9: chồng giấy giao việc nằm trên bàn người nhận (logic an_stacks, hết hạn thì biến mất; lún nhẹ khi vừa đặt)
+  let ns = 0, young = false
+  if (typeof an_stacks !== 'undefined') for (const k of an_stacks) {
+    if (!(k.until > an_clock) || ns >= 16) continue
+    const age = an_clock - k.at; if (age < 300) young = true
+    const sq = age < 250 ? Math.sin(age / 250 * Math.PI) * 0.15 : 0
+    P(D, k.x, k.y, k.z); D.position.y += 0.07 * (1 - sq); D.rotation.set(0, k.yaw, 0); D.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5)
+    D.updateMatrix(); S.stack.setMatrixAt(ns++, D.matrix)
+  }
+  if (ns !== S.stack.count || young) { S.stack.count = ns; S.stack.instanceMatrix.needsUpdate = true; window.O3D?.markShadows?.() } // bóng tĩnh: chỉ vẽ lại khi đổi
 
   // ---- đồ vật: fx theo Design, hoặc tự nảy/bẹp
   if (S.doorVer !== L.ver || S.roomDoors.some((o) => !o.parent)) { // cửa phòng (Design, room.userData.setOpen): tìm lại khi layout đổi

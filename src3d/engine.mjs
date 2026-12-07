@@ -253,7 +253,7 @@ function patchGroups(affected) {
 }
 /** Static batching (PLAN 10.10): everything that never moves is merged per material after each layout sync; types an
  *  animation touches (screens, swinging lamps, clock hands, doors…) stay separate objects. */
-const DYNAMIC = new Set(['desk', 'meeting', 'pendant', 'clock', 'cityWindow', 'window', 'coffee', 'espresso', 'arcade', 'foosball', 'pingpong', 'phoneBooth'])
+const DYNAMIC = new Set(['desk', 'meeting', 'pendant', 'clock', 'cityWindow', 'window', 'coffee', 'espresso', 'arcade', 'foosball', 'pingpong', 'phoneBooth', 'fridge'])
 // only large furniture renders into the static shadow map; small props get none (cheap bake, cleaner floor)
 const CASTERS = new Set(['desk', 'meeting', 'bookshelf', 'shelf', 'sofa', 'partition', 'barCounter', 'phoneBooth', 'foosball', 'pingpong', 'arcade', 'mossWall', 'standingDesk', 'coffee', 'whiteboard', 'glassBoard'])
 /** budget (ms): cold start merges a few groups per frame; returns true when finished. */

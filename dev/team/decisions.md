@@ -171,3 +171,10 @@
 [11:06] [Orches] DECISION: ft_save chỉ chạy khi office.live.updatedAt có (file đã trên đĩa); lưu file untitled làm Orca mở hộp đặt tên ép đuôi .md (lỗi Orca).
 [11:09] [Orches] DECISION: ft_flush hoãn commit tới click/phím kế tiếp khi file trên đĩa mà không có user activation (Orca bỏ qua phím lưu) → không còn buffer dirty; worker đóng dấu live.updatedAt một lần cho file .office chưa có.
 [11:20] [Orches] DECISION: A* né vách — dải L.blockers chỉ nới 0,05 (nới 0,2 bít hành lang ~1 ô → khu kính cô lập → đi thẳng xuyên kính) + mặt nạ cạnh an_grid.e (bước cắt dải bị chặn, Liang–Barsky); an_los/an_nearFree từ chối đoạn cắt vách; khe cửa luôn mở; A* thất bại → thử lưới chỉ-tường bw. Kiểm: 182 đường fixture-feature18b, 0 đường xuyên vách.
+
+## Vòng 0.9 (2026-12-07)
+[00:00] [Orches] DECISION: L0 cho vòng này = brief trong prompt của từng agent + mục "Vòng 0.9" ở đây. Hợp đồng rig (joints, dims, headY, setExpr, setEyes, applyPose) chỉ được THÊM trường tuỳ chọn. Không commit/push — Orches commit.
+[00:00] [Orches] DECISION: ảnh kiểm tra vào dev/out/ (không commit). Fixture chung: dev/out/zoo.office.json (11 agent, mỗi agent 1 loài, tất cả 'done').
+[17:10] [Animation] REQ → Orches (engine.mjs): cửa tủ lạnh không mở trên hình với MỌI loài (robot lẫn thú): fx.open = 1, userData.doors[0].rotation.y = −1,7 (probe anim09-t1b) nhưng engine.mjs DYNAMIC không có 'fridge' → món bị gộp tĩnh, xoay lá cửa không đổi hình (ảnh dev/out/anim09-t1c.png). Xin thêm 'fridge' (và 'microwave' nếu đèn lò cũng gộp) vào DYNAMIC, hoặc bỏ qua item có userData.doors khi gộp. Có thể chính là "mở cửa không tác dụng" người dùng thấy.
+[17:10] [Animation] DECISION (0.9): pose.arms 'call' (điện thoại áp tai, theo cằm thật của rig) + holding 'stack' (chồng giấy giữa 2 bàn tay); global an_stacks [{x,y,z,yaw,at,until}] = chồng giấy trên bàn (fx3d vẽ instanced, không cần Design); an_mail[].ping = tin nhắn điện thoại (không vẽ phong bì, chỉ icon 💬). Hoạt cảnh mới: group (chat/hall/stand/table), stack, text, call, walk.
+[17:23] [Orches] ANSWER → Animation (REQ 17:10): 'fridge' thêm vào DYNAMIC (engine.mjs) → cánh tủ lạnh không còn bị gộp tĩnh.

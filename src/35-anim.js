@@ -43,7 +43,7 @@ const an_WILD = { feetUp: .45, spin: .6, scratch: .3, squint: .3 }
 const an_SUBACT = ['read', 'write', 'think', 'run']
 const an_GIVE = new Set(['dispatch', 'handoff', 'worker_done', 'merge_ready'])
 const an_CONF = ['#ff5d73', '#ffc145', '#3ddc97', '#4aa3ff', '#b07cff']
-const an_QUIET = new Set(['typing', 'tick', 'page', 'pen', 'chair', 'knock'])
+const an_QUIET = new Set(['typing', 'tick', 'page', 'pen', 'chair', 'knock', 'chat'])
 
 // ---------- trạng thái ----------
 const an_rec = new Map() // id -> rec (thành viên + subagent)
@@ -677,7 +677,33 @@ function an_separate() {
     else if (bOk && !pin(b)) { const x = b.x + nx * need, y = b.y + ny * need; if (ok(b, x, y)) { b.x = x; b.y = y } }
   }
 }
-function an_arrived(r) { return Math.hypot(r.tx - r.x, r.ty - r.y) < 0.03 }
+function an_arrived(r) { return Math.hypot(r.tx - r.x, r.ty - r.y) < 0.03 || (r.settled && Math.abs(r.setX - r.tx) + Math.abs(r.setY - r.ty) < 0.01) }
+/** 0.9: đích của r đang bị người khác chiếm/giành (trong 0,42 ô quanh đích): người đứng yên ở đó, hoặc đang đi nhưng gần đích hơn
+ *  (hoà → id nhỏ hơn thắng). Người ngồi không tính (an_separate bỏ qua người ngồi). */
+function an_takenBy(r) {
+  for (const o of an_rec.values()) {
+    if (o === r || o.gone || o.room !== r.room || (o.sit ?? 0) > 0.5) continue
+    const dt = Math.hypot(o.x - r.tx, o.y - r.ty)
+    if (dt >= 0.42) continue
+    if (!o.moving) return o
+    const mine = Math.hypot(r.x - r.tx, r.y - r.ty)
+    if (dt < mine - 0.02 || (Math.abs(dt - mine) <= 0.02 && String(o.id) < String(r.id))) return o
+  }
+  return null
+}
+/** 0.9: đường tới đích coi ô dưới chân người khác (≤ 2,5 ô, trừ quanh đích) là chặn — dùng khi kẹt. */
+function an_pathAvoid(r) {
+  const B = an_grid.b, marks = []
+  for (const o of an_rec.values()) {
+    if (o === r || o.gone || o.room !== r.room || Math.hypot(o.x - r.x, o.y - r.y) > 2.5) continue
+    for (const ex of [-0.25, 0.25]) for (const ey of [-0.25, 0.25]) { const c = an_cell(o.x + ex, o.y + ey); if (c >= 0 && !B[c] && Math.hypot(o.x + ex - r.tx, o.y + ey - r.ty) > 0.5 && Math.hypot(o.x + ex - r.x, o.y + ey - r.y) > 0.35) { B[c] = 1; marks.push(c) } }
+  }
+  an_pcache.clear()
+  const pth = marks.length ? an_path(r.x, r.y, r.tx, r.ty) : null
+  for (const c of marks) B[c] = 0
+  an_pcache.clear()
+  return pth
+}
 function an_enqueue(r, sc) { if (r.q.length >= 3) r.q.shift(); sc.at = an_clock; r.q.push(sc) }
 
 function an_onState(r, a, prev) {
@@ -696,8 +722,11 @@ function an_onState(r, a, prev) {
 
 function an_onMsg(m) {
   const A = an_rec.get(m.from), B = an_rec.get(m.to)
-  const same = A && B && !A.small && !B.small && A.room === B.room
-  if (same && an_GIVE.has(m.type)) { an_enqueue(A, { k: 'give', b: B }); return }
+  const same = A && B && A.room === B.room && A !== B
+  if (A && B && A !== B && an_GIVE.has(m.type)) { // 0.9: giao việc nhiều kiểu
+    const k = an_assignKind(m, same, B)
+    if (k !== 'mail') { an_enqueue(A, { k, b: B }); return }
+  }
   if (same && m.type === 'question') { an_enqueue(A, { k: 'tap', b: B }); return }
   if (m.type === 'escalation' && A && an_meetSet?.has(A.id) && A.pb.hot && A.pb.i >= 0.6) an_enqueue(A, { k: 'slam', reps: 1, power: A.pb.i, meet: true })
   an_sendMail(m, A, B)
@@ -707,7 +736,7 @@ function an_sendMail(m, A, B) {
   if (!ml || (!A && !B) || !an_L) return
   const doorA = (an_L.rooms.find((r) => r.id === (B ?? A).room) ?? an_L.rooms[0]).door
   const src = A ?? doorA, dst = B ?? (an_L.rooms.find((r) => r.id === A.room) ?? an_L.rooms[0]).door
-  ml.on = true; ml.ax = src.x; ml.ay = src.y; ml.bx = dst.x; ml.by = dst.y; ml.to = B; ml.door = B ? null : A.room
+  ml.on = true; ml.ping = false; ml.ax = src.x; ml.ay = src.y; ml.bx = dst.x; ml.by = dst.y; ml.to = B; ml.door = B ? null : A.room
   ml.dur = 1100 + Math.hypot(dst.x - src.x, dst.y - src.y) * 90; ml.t0 = an_clock; ml.icon = MSG_ICON[m.type] ?? '✉️'
   if (!A) an_door(B.room)
   if (B && !B.sc && !B.lock) an_enqueue(B, { k: 'catch', ml })
@@ -724,11 +753,29 @@ function an_start2(r, sc) {
     const b = sc.b, dx = r.x - b.x, dy = r.y - b.y, d = Math.hypot(dx, dy) || 1
     const off = sc.k === 'give' ? 0.75 : 0.7 // 2 người đứng đủ gần để tay (0,31) gặp nhau giữa
     sc.tx = b.x + dx / d * off; sc.ty = b.y + dy / d * off
+    if (an_grid) { // 0.9: chỗ đứng không được nằm bên kia vách kính so với người nhận (trước đây trao tay xuyên kính); ưu tiên ô trống
+      const a0 = Math.atan2(dy, dx), ok = (x, y, free) => !an_crossesWall(b.x, b.y, x, y) && (!free || !an_blocked(x, y))
+      out: for (const free of [true, false]) for (const da of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.5, -2.5, 3.14]) {
+        const x = b.x + Math.cos(a0 + da) * off, y = b.y + Math.sin(a0 + da) * off
+        if (ok(x, y, free)) { sc.tx = x; sc.ty = y; break out }
+      }
+    }
     b.lock = sc
     if (sc.k === 'give') r.holding = 'doc'
   } else if (sc.k === 'coffee') {
     const s = sc.spot, k = sc.slot ? 0.5 : -0.5
     sc.tx = s.x + s.dy * k; sc.ty = s.y + s.dx * k // 2 người đứng 2 bên, cùng quay vào máy
+  } else if (sc.k === 'group') { const q = sc.G.spots[sc.i]; sc.tx = q.x; sc.ty = q.y
+  } else if (sc.k === 'stack') { // bê chồng giấy tới bàn người nhận: đặt bên trái bàn phím, đứng cạnh ghế họ
+    const b = sc.b, dk = an_desk.get(b.id)
+    if (!dk) { sc.k = 'give'; an_start2(r, sc); return }
+    const K = an_kbOf(dk)
+    sc.P = { x: K.x - K.rx * 0.5, y: K.y - K.ry * 0.5, z: 20 }; sc.rx = K.rx; sc.ry = K.ry
+    let x = sc.P.x + K.nx * 0.62 - K.rx * 0.25, y = sc.P.y + K.ny * 0.62 - K.ry * 0.25
+    if (an_grid && an_blocked(x, y)) { const f = an_nearFree(x, y, sc.P.x, sc.P.y); if (f) { x = f.x; y = f.y } }
+    sc.tx = x; sc.ty = y; b.lock = sc; r.holding = 'stack'
+  } else if (sc.k === 'call') { sc.dur = 3400 + (an_hash(String(sc.b.id)) % 3) * 1700
+  } else if (sc.k === 'walk') { sc.tx = sc.x; sc.ty = sc.y // 0.9: đi tới điểm, đứng sc.dur ms, về chỗ (probe kẹt + dùng chung)
   } else if (sc.k === 'visit') { an_visitStart(r, sc)
   } else if (sc.k === 'shelf') {
     const s = an_shelf(r)
@@ -821,6 +868,14 @@ function an_scene(r, sc, ms) {
       if (k > 0.6) { const H = { x: r.x + 0.15, y: r.y - 0.15 }; an_reach(r, an_chest, H, an_eout(an_clamp((k - 0.6) / 0.4, 0, 1)), 30, 46); p.arms = 'raise'; an_faceTo(r, ml.ax, ml.ay); p.look = 'up' }
       return false
     }
+    case 'group': return an_groupScene(r, sc, p)
+    case 'stack': return an_stackScene(r, sc, p)
+    case 'text': return an_textScene(r, sc, p)
+    case 'call': return an_callScene(r, sc, p)
+    case 'walk':
+      if (sc.ph === 'go') { if (an_arrived(r) && r.v < 0.05) an_phase(sc, 'stay'); return false }
+      if (sc.ph === 'stay') { p.act = 'stand'; if (sc.pt > (sc.dur ?? 1000)) { an_phase(sc, 'back'); an_goto(r, sc, null) } return false }
+      return an_arrived(r)
     case 'coffee': return an_coffeeScene(r, sc, p)
     case 'visit': return an_visit(r, sc, p)
     case 'shelf': {
@@ -1162,6 +1217,239 @@ function an_coffeeScene(r, sc, p) {
   return false
 }
 
+// ---------- 0.9 hoạt cảnh xã hội: trò chuyện (chỗ làm / pantry / lounge / gặp nhau trên đường), họp đứng, họp bàn; giao việc ----------
+// Mọi loài dùng chung: chỉ đặt pose (act/arms/talk/look/holding/reach), rig.mjs lo hình theo khớp của từng rig.
+const an_stacks = Array.from({ length: 16 }, () => ({ x: 0, y: 0, z: 0, yaw: 0, at: 0, until: 0 })) // chồng giấy trên bàn (fx3d vẽ)
+const an_HANG = ['coffee', 'espresso', 'barCounter', 'waterDispenser', 'fridge', 'sofa', 'coffeeTable', 'diningTable', 'barTable', 'beanbag', 'arcade', 'rug', 'monstera', 'fiddleLeaf', 'snakePlant', 'planter', 'bookshelf', 'tv', 'billiards']
+const an_ROUND = new Set(['coffeeTable', 'barTable', 'rug']) // đứng vòng quanh món này; món khác: đứng trước mặt món
+function an_isFree(o, r) {
+  return o !== r && !o.gone && !o.sc && !o.lock && !o.q.length && !o.moving && o.state !== 'working' && o.state !== 'blocked' && !an_meetSet?.has(o.id) && o.idleT > 6000
+}
+/** Chỗ đứng hợp lệ: ô trống, không cắt vách từ tâm nhóm, không chắn cửa (≤ 1,2 ô), không trùng đích người khác (trừ `skip`). */
+function an_spotOk(x, y, cx, cy, skip) {
+  if (!an_grid || an_blocked(x, y) || an_crossesWall(cx, cy, x, y)) return false
+  for (const D of an_doorList) if (Math.hypot(D.cx - x, D.cy - y) < 1.2) return false
+  for (const rm of an_L.rooms) if (rm.door && Math.hypot(rm.door.x - x, rm.door.y - y) < 1.2) return false
+  for (const o of an_rec.values()) if (!o.gone && (!skip || !skip.includes(o)) && (Math.hypot(o.tx - x, o.ty - y) < 0.55 || Math.hypot(o.x - x, o.y - y) < 0.45)) return false
+  return true
+}
+/** n chỗ trên vòng bán kính R quanh (cx, cy); thử 8 góc xoay, null nếu không đủ chỗ. */
+function an_ring2(cx, cy, n, R, a0, mem, arc) {
+  for (let t = 0; t < 8; t++) {
+    const out = []
+    for (let k = 0; k < n; k++) {
+      const a = arc ? a0 + (k - (n - 1) / 2) * arc : a0 + t * 0.785 + k * 6.283 / n, x = cx + Math.cos(a) * R, y = cy + Math.sin(a) * R
+      if (!an_spotOk(x, y, cx, cy, mem)) break
+      out.push({ x, y })
+    }
+    if (out.length === n) return out
+    if (arc) a0 += t % 2 ? -0.35 * t : 0.35 * t
+  }
+  return null
+}
+function an_newGroup(kind, mem, spots, cx, cy, r, dur) {
+  return { kind, members: mem, spots, cx, cy, t: 0, last: an_clock, dur, spk: 0, swT: 1200, fr: -1, laughT: 0, over: false, started: false, nod: 0, board: null }
+}
+/** Đặt nhóm: chat (2–3 người: quanh bàn mình / pantry / lounge), stand (họp đứng open space, có bảng thì 1 người đứng bảng), table (bàn họp). */
+function an_groupPlace(kind, mem, r, room) {
+  const n = mem.length, its = an_L.items
+  if (kind === 'table') {
+    const all = an_L.meetingSeats(room.id), tabs = its.filter((i) => i.type === 'meeting' && i.room === room.id)
+    for (const t of tabs.sort(() => an_rand(r) - 0.5)) {
+      const cx = t.wx + t.w / 2, cy = t.wy + t.d / 2
+      const seats = all.filter((s) => Math.abs(s.x - cx) < t.w / 2 + 1.2 && Math.abs(s.y - cy) < t.d / 2 + 1.2 && ![...an_rec.values()].some((o) => !mem.includes(o) && Math.hypot(o.tx - s.x, o.ty - s.y) < 0.3))
+      if (seats.length < n) continue
+      const step = seats.length / n, sp = mem.map((_, k) => seats[Math.floor(k * step)])
+      const G = an_newGroup('table', mem, sp, cx, cy, r, 14000 + an_rand(r) * 12000); G.item = t; return G
+    }
+    return null
+  }
+  if (kind === 'stand') {
+    const bds = its.filter((i) => (i.type === 'glassBoard' || i.type === 'whiteboard') && i.room === room.id)
+    for (const b of bds) {
+      const f = an_front(b, room.id)
+      if (!f || !an_spotOk(f.x, f.y, f.x, f.y, mem)) continue
+      const R = 1.25, ax = f.dx, ay = f.dy, cx = f.x + ax * R * 0.2, cy = f.y + ay * R * 0.2 // khán giả: cung trước bảng, quay vào người trình bày
+      const rest = an_ring2(f.x, f.y, n - 1, R, Math.atan2(ay, ax), mem, 0.75)
+      if (!rest) continue
+      const G = an_newGroup('stand', mem, [{ x: f.x, y: f.y }, ...rest], cx, cy, r, 15000 + an_rand(r) * 10000); G.board = { x: f.mx, y: f.my, it: b }; return G
+    }
+    // không có bảng: vòng tròn ở chỗ trống open space (quanh thảm / bàn đứng / trước pantry)
+  }
+  const R = n === 2 ? 0.7 : 0.8, cands = [] // tâm cách nhau ≥ 1,4 ô: đầu to (thú) không chồng nhau
+  const dk = an_desk.get(r.id)
+  if (kind === 'chat' && dk && an_rand(r) < 0.4) { const K = an_kbOf(dk); cands.push([r.home.x + K.nx * 1.1, r.home.y + K.ny * 1.1]) } // ngay sau ghế mình (khu dự án)
+  const hang = its.filter((i) => i.room === room.id && an_HANG.includes(i.type))
+  for (let k = 0; k < 5 && hang.length; k++) {
+    const it = hang[(an_rand(r) * hang.length) | 0], cx = it.wx + it.w / 2, cy = it.wy + it.d / 2
+    if (an_ROUND.has(it.type)) cands.push([cx, cy, Math.min(1.2, Math.max(it.w, it.d) / 2 + 0.45)])
+    else { const fn = an_frontN(it), dep = it.rot % 2 ? it.w / 2 : it.d / 2; cands.push([cx + fn[0] * (dep + 1.1), cy + fn[1] * (dep + 1.1)]) }
+  }
+  if (dk) { const K = an_kbOf(dk); cands.push([r.home.x + K.nx * 1.1, r.home.y + K.ny * 1.1]) }
+  for (const [cx, cy, R2] of cands) {
+    const sp = an_ring2(cx, cy, n, R2 ?? R, an_rand(r) * 6.283, mem)
+    if (sp) return an_newGroup(kind === 'stand' ? 'stand' : 'chat', mem, sp, cx, cy, r, (kind === 'stand' ? 15000 : 8000) + an_rand(r) * 9000)
+  }
+  return null
+}
+/** Rảnh lâu: rủ 1–2 người rảnh gần đó trò chuyện, hoặc (≥ 3 người) họp đứng / họp bàn. */
+function an_groupStart(r, room) {
+  const free = []
+  for (const o of an_rec.values()) if (o.room === r.room && an_isFree(o, r) && Math.hypot(o.x - r.x, o.y - r.y) < 14) free.push(o)
+  if (!free.length) return false
+  free.sort((a, b) => Math.hypot(a.x - r.x, a.y - r.y) - Math.hypot(b.x - r.x, b.y - r.y))
+  const meet = free.length >= 2 && an_rand(r) < 0.35, kind = meet ? (an_rand(r) < 0.5 ? 'table' : 'stand') : 'chat'
+  const n = meet ? Math.min(free.length, 2 + ((an_rand(r) * 3) | 0)) : free.length >= 2 && an_rand(r) < 0.4 ? 2 : 1
+  const mem = [r, ...free.slice(0, n)]
+  const G = an_groupPlace(kind, mem, r, room) ?? (meet ? an_groupPlace('stand', mem, r, room) ?? an_groupPlace('chat', mem.slice(0, 3), r, room) : null)
+  if (!G) return false
+  G.members.forEach((m, i) => { m.idleT = -8000 - an_rand(m) * 15000; an_enqueue(m, { k: 'group', G, i }) })
+  return true
+}
+/** Hai người đi ngang nhau (đang đi chơi/café/về chỗ, không phải việc do tin nhắn) → dừng tán gẫu 2,5–5 s rồi đi tiếp. */
+function an_hallOk(r) {
+  const sc = r.sc
+  return sc && (sc.k === 'visit' || sc.k === 'coffee' || sc.k === 'walk') && (sc.ph === 'go' || sc.ph === 'back') && r.moving && r.v > 0.4 &&
+    !(r.hallAt > an_clock - 45000) && r.state !== 'working' && r.state !== 'blocked' && !an_meetSet?.has(r.id)
+}
+function an_hallCheck() {
+  for (const a of an_rec.values()) {
+    if (a.gone || !an_hallOk(a)) continue
+    for (const b of an_rec.values()) {
+      if (b === a || b.gone || b.room !== a.room || String(b.id) < String(a.id) || !an_hallOk(b)) continue
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy)
+      if (d > 1.4 || d < 0.5) continue
+      const la = Math.hypot(a.lx, a.ly) || 1, lb = Math.hypot(b.lx, b.ly) || 1
+      if ((a.lx * dx + a.ly * dy) / (la * d) < 0.5 || -(b.lx * dx + b.ly * dy) / (lb * d) < 0.5) continue // đi về phía nhau
+      a.hallAt = b.hallAt = an_clock // mỗi lần gặp chỉ xét 1 lần
+      if (an_rand(a) > 0.5) continue
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, ux = dx / d, uy = dy / d
+      const sp = [{ x: mx - ux * 0.7, y: my - uy * 0.7 }, { x: mx + ux * 0.7, y: my + uy * 0.7 }] // đầu thú to: cách 1,4 ô
+      if (!sp.every((q) => an_spotOk(q.x, q.y, mx, my, [a, b]))) continue
+      const G = an_newGroup('hall', [a, b], sp, mx, my, a, 2500 + an_rand(a) * 2500)
+      an_start(a, { k: 'group', G, i: 0, resume: a.sc }); an_start(b, { k: 'group', G, i: 1, resume: b.sc })
+      an_log('hall')
+      break
+    }
+  }
+}
+/** Một bước nhóm (1 lần/frame): đồng hồ, lượt nói (đổi người nói 1,5–4 s), cười tập thể, kết thúc. */
+function an_groupTick(G) {
+  const ms = an_clock - G.last; G.last = an_clock
+  let here = 0
+  for (const m of G.members) if (m.sc?.G === G && m.sc.ph === 'stay') here++
+  if (here >= 2) G.started = true
+  if (!G.started) { if ((G.wait = (G.wait ?? 0) + ms) > 30000) G.over = true; return }
+  if (here < 2) { G.over = true; return }
+  G.t += ms; G.swT -= ms
+  if (G.t > G.dur) { G.over = true; return }
+  if (G.swT <= 0) {
+    const lead = G.members[0], ks = G.members.map((m, i) => i).filter((i) => i !== G.spk && G.members[i].sc?.G === G && G.members[i].sc.ph === 'stay')
+    if (G.kind === 'stand' && G.board && an_rand(lead) < 0.45 && G.spk !== 0) ks.splice(0, ks.length, 0) // người đứng bảng nói nhiều hơn
+    if (ks.length) G.spk = ks[(an_rand(lead) * ks.length) | 0]
+    G.swT = 1500 + an_rand(lead) * 2500
+    if (an_rand(lead) < (G.kind === 'table' || G.kind === 'stand' ? 0.15 : 0.35)) { G.laughT = an_clock + 900; const s = G.members[G.spk]; an_sfx('chat', s.x, s.y, 40, 0.15) }
+    G.nod = an_clock
+  }
+}
+function an_groupScene(r, sc, p) {
+  const G = sc.G, a = an_amap.get(r.id)
+  const busy = a?.state === 'working' || a?.state === 'blocked' || (an_meetSet?.has(r.id) && G.kind !== 'table')
+  if (sc.ph !== 'back' && (busy || G.over)) {
+    if (sc.resume) { r.sc = sc.resume; r.pgx = NaN; return false } // gặp trên đường: đi tiếp việc cũ
+    an_phase(sc, 'back'); an_goto(r, sc, null); return false
+  }
+  if (sc.ph === 'back') return an_arrived(r)
+  if (sc.ph === 'go') { if ((an_arrived(r) && r.v < 0.05) || sc.pt > 25000 || (sc.resume && sc.pt > 4000)) an_phase(sc, 'stay'); else return false }
+  if (G.fr !== an_frame) { G.fr = an_frame; an_groupTick(G) }
+  const me = sc.i, spk = G.members[G.spk], talking = spk === r && G.started
+  p.act = G.kind === 'table' ? 'sit' : 'stand'; p.reach = p.reach2 = null
+  // hướng: người nói nhìn vào nhóm; người nghe quay về người nói (ngồi bàn họp: nửa về tâm bàn, nửa về người nói)
+  if (talking || !spk || spk === r) { if (G.members.length === 2) { const o = G.members[1 - me]; an_faceTo(r, o.x, o.y) } else an_faceTo(r, G.cx, G.cy) }
+  else if (G.kind === 'table') an_faceTo(r, G.cx * 0.4 + spk.x * 0.6, G.cy * 0.4 + spk.y * 0.6)
+  else an_faceTo(r, spk.x, spk.y)
+  if (G.kind === 'stand' && G.board && me === 0) { // người đứng bảng: viết khi nói, quay ra khán giả khi nghe
+    if (talking && Math.floor(G.t / 2600) % 2 === 0) {
+      an_faceTo(r, G.board.x, G.board.y); p.arms = 'write'; p.look = 'book'
+      const k0 = r.kp; r.kp += 1.4 * r.pb.sp * (an_clock - (sc.lastT ?? an_clock)) / 1000; sc.lastT = an_clock
+      if ((r.kp | 0) !== (k0 | 0)) an_sfx('pen', G.board.x, G.board.y, 50, 0.25)
+      an_hand1(r, p, G.board.x + Math.sin(r.kp * 6.283) * 0.12, G.board.y, (an_ITH[G.board.it.type] ?? 60) + Math.cos(r.kp * 12.6) * 4)
+      return false
+    }
+    sc.lastT = an_clock
+    if (talking) { p.arms = 'point'; p.talk = true; p.expr = 'focus'; return false }
+  }
+  if (talking) { p.arms = 'talk'; p.talk = true; p.armT = (an_clock / 300 + me * 0.3) % 1; p.expr = G.laughT > an_clock ? 'laugh' : r.pb.i > 0.6 ? 'happy' : r.expr; r.leanT = 0.05 * Math.sin(an_clock / 400) }
+  else {
+    p.arms = G.kind === 'stand' && (r.seed & 1) ? 'fold' : 'idle'; p.look = G.kind === 'table' ? null : 'side'
+    p.expr = G.laughT > an_clock ? 'laugh' : 'happy'
+    const k = (an_clock - G.nod) / 1000 // gật đầu 2 nhịp sau mỗi lần đổi người nói, lệch pha theo người
+    if (k > 0.2 + (r.seed & 3) * 0.1 && k < 1.2 + (r.seed & 3) * 0.1) r.leanT = 0.12 * Math.max(0, Math.sin((k - (r.seed & 3) * 0.1) * 12.6))
+    if (G.laughT - an_clock > 860) r.sqv += 0.6 // cười: nảy nhẹ
+  }
+  return false
+}
+/** Giao việc 0.9: chọn kiểu theo loại tin + id tin (tất định). Cùng phòng: đưa tài liệu / bê chồng giấy đặt lên bàn / nhắn tin / gọi điện; khác phòng: thư bay / nhắn / gọi. */
+function an_assignKind(m, same, B) {
+  const v = an_hash(String(m.id ?? m.at ?? '')) % 4
+  if (same) return v === 1 && an_desk.get(B.id) && (m.type === 'dispatch' || m.type === 'handoff') ? 'stack' : v === 2 ? 'text' : v === 3 ? 'call' : 'give'
+  return v === 1 ? 'text' : v === 2 ? 'call' : 'mail'
+}
+function an_stackPut(P, yaw) {
+  let k = an_stacks.find((s) => !(s.until > an_clock)) ?? an_stacks.reduce((a, b) => (a.until < b.until ? a : b))
+  k.x = P.x; k.y = P.y; k.z = P.z; k.yaw = yaw; k.at = an_clock; k.until = an_clock + 60000
+}
+function an_stackScene(r, sc, p) {
+  const b = sc.b
+  if (an_rec.get(b.id) !== b) { r.holding = null; return true }
+  const bp = b.pose
+  if (sc.ph === 'go') { p.holding = r.holding = 'stack'; p.arms = 'carry'; if (an_arrived(r) && r.v < 0.05) an_phase(sc, 'put'); return false }
+  if (sc.ph === 'back') return an_arrived(r)
+  p.act = 'stand'
+  if (sc.ph === 'put') {
+    an_faceTo(r, sc.P.x, sc.P.y)
+    const k = an_eio(an_clamp(sc.pt / 520, 0, 1)), z = 30 + (sc.P.z + 3 - 30) * k
+    p.holding = r.holding
+    if (r.holding) { an_hands(r, p, sc.P.x + sc.rx * 0.11, sc.P.y + sc.ry * 0.11, z, sc.P.x - sc.rx * 0.11, sc.P.y - sc.ry * 0.11, z); p.arms = 'carry'; r.leanT = 0.3 * k }
+    if (an_hitP(sc, 520)) { r.holding = p.holding = null; an_stackPut(sc.P, -Math.atan2(sc.ry, sc.rx)); an_contact('give', { x: sc.P.x, y: sc.P.y, z: sc.P.z }, an_desk.get(b.id), 0.25, 'paper-rustle', 0.6); b.sqv += 1.5; an_log('stack') }
+    bp.look = 'down'
+    if (sc.pt > 800) an_phase(sc, 'talk')
+    return false
+  }
+  // talk: chỉ vào chồng giấy rồi dặn dò; người nhận quay sang nghe
+  an_faceTo(r, b.x, b.y); an_faceTo(b, r.x, r.y); bp.reach = bp.reach2 = null; bp.arms = 'idle'; bp.look = 'side'; bp.expr = sc.pt < 600 ? 'shock' : 'neutral'
+  if (sc.pt < 800) { p.arms = 'point'; r.P.dx = sc.P.x - r.x; r.P.dy = sc.P.y - r.y; p.point = r.P } else { p.arms = 'talk'; p.talk = true; p.armT = (sc.pt / 300) % 1 }
+  if (sc.pt > 2000) { b.lock = null; an_phase(sc, 'back'); an_goto(r, sc, null) }
+  return false
+}
+function an_textScene(r, sc, p) {
+  const b = sc.b, u = sc.u
+  p.arms = 'phone'; p.holding = 'phone'; p.look = 'phone'; p.reach = p.reach2 = null; p.armT = (u / 90) % 1
+  if (u < 1600 && Math.floor(u / 160) !== Math.floor(sc.pu / 160)) an_sfx('typing', r.x, r.y, 30, 0.08)
+  if (an_hit(sc, 1700)) {
+    const ml = an_mail.find((x) => !x.on)
+    if (ml && an_rec.get(b.id) === b) { ml.on = true; ml.ping = true; ml.ax = r.x; ml.ay = r.y; ml.bx = b.x; ml.by = b.y; ml.to = b; ml.door = null; ml.dur = 600 + Math.hypot(b.x - r.x, b.y - r.y) * 40; ml.t0 = an_clock; ml.icon = '💬' }
+    an_sfx('swish', r.x, r.y, 40, 0.3); an_log('text')
+  }
+  if (u > 1700) { p.expr = 'smug'; p.armT = 0 }
+  return u >= 2500
+}
+function an_callScene(r, sc, p) {
+  const b = sc.b, u = sc.u, ok = an_rec.get(b.id) === b
+  p.holding = 'phone'; p.reach = p.reach2 = null
+  if (u < 1300) { // bấm số → áp tai → chuông bên kia
+    if (u < 500) { p.arms = 'phone'; p.look = 'phone' } else { p.arms = 'call'; p.look = 'side' }
+    if (an_hit(sc, 500) && ok) { an_sfx('ring', b.x, b.y, 40, 0.35); an_ring(b.x, b.y, 62, 3, 4, 26, 700, '#ffd36b', false); if (!b.sc && !b.lock) b.lock = sc; an_log('call') }
+    return false
+  }
+  const T = u - 1300, turn = Math.floor(T / 1700) % 2 // 0: người gọi nói, 1: người nghe nói
+  p.arms = 'call'; p.look = 'side'; p.talk = turn === 0; if (turn === 0) r.leanT = 0.05 * Math.sin(an_clock / 350)
+  if (Math.floor(T / 1700) !== Math.floor((T - (sc.u - sc.pu)) / 1700)) an_sfx('chat', turn ? b.x : r.x, turn ? b.y : r.y, 40, 0.12)
+  if (ok && b.lock === sc) { const bp = b.pose; bp.arms = 'call'; bp.holding = 'phone'; bp.reach = bp.reach2 = null; bp.look = 'side'; bp.talk = turn === 1; if (T < 500) bp.expr = 'shock' }
+  if (T > sc.dur) { if (b.lock === sc) b.lock = null; return true }
+  return false
+}
+
 // ---------- vòng chính ----------
 let an_persSync = false
 function animStep(now, dt, L, meeting) {
@@ -1223,12 +1511,17 @@ function animStep(now, dt, L, meeting) {
   for (const r of an_rec.values()) {
     if (!r.sc && !r.lock && r.q.length) {
       const sc = r.q[0]
-      if ((sc.k === 'give' || sc.k === 'tap') && (sc.b.sc || sc.b.lock || sc.b.moving)) {
+      if ((sc.k === 'give' || sc.k === 'tap' || sc.k === 'stack') && (sc.b.sc || sc.b.lock || sc.b.moving)) {
         if (an_clock - sc.at > 20000) r.q.shift() // ponytail: đối tác bận quá lâu → bỏ
       } else { r.q.shift(); an_start(r, sc) }
     }
     if (r.sc && an_scene(r, r.sc, ms)) { if (r.sc.b?.lock === r.sc) r.sc.b.lock = null; r.sc = null; r.leanT = 0 }
+    if (r.phoneUntil > an_clock && !r.sc && !r.lock) { // 0.9: tin nhắn tới → rút điện thoại ra đọc (ngồi làm việc cũng vậy)
+      const p = r.pose; p.arms = 'phone'; p.holding = 'phone'; p.look = 'phone'; p.reach = p.reach2 = null; p.armT = (an_clock / 700) % 1
+      if (an_clock > r.phoneUntil - 1300) p.expr = r.pb.i > 0.5 ? 'happy' : 'neutral'
+    }
   }
+  if (an_frame % 6 === 0) an_hallCheck()
 
   // 4. lò xo nhân vật, hoàn thiện pose
   const n = Math.max(1, Math.ceil(s / 0.017)), h = s / n
@@ -1349,7 +1642,8 @@ function animStep(now, dt, L, meeting) {
   an_stepParticles(s, L)
   for (const ml of an_mail) if (ml.on && an_clock - ml.t0 >= ml.dur) { // thư chạm tay người nhận / tới cửa
     ml.on = false
-    if (ml.to && an_rec.get(ml.to.id) === ml.to) { ml.to.holding = 'doc'; ml.to.holdUntil = an_clock + 2500; an_contact('catch', { x: ml.bx, y: ml.by, z: 46 }, null, 0.3, 'swish', 0.6) }
+    if (ml.ping) { const b = ml.to; if (b && an_rec.get(b.id) === b) { b.phoneUntil = an_clock + 2600; an_sfx('ping', b.x, b.y, 50, 0.4); an_ring(b.x, b.y, 62, 3, 4, 22, 500, '#7fd4ff', false); an_log('ping') } }
+    else if (ml.to && an_rec.get(ml.to.id) === ml.to) { ml.to.holding = 'doc'; ml.to.holdUntil = an_clock + 2500; an_contact('catch', { x: ml.bx, y: ml.by, z: 46 }, null, 0.3, 'swish', 0.6) }
     else if (ml.door) an_door(ml.door)
   }
   if (Math.floor(an_clk.s) !== an_lastSec) { an_lastSec = Math.floor(an_clk.s); if (L.items.some((i) => i.type === 'clock')) sfx?.('tick', { gain: 0.05 }) }
@@ -1391,8 +1685,19 @@ function an_update(id, a, home, meetSeat, room, ms, s, L, exiting = false) {
   // đi bộ theo đường A* né đồ đạc; tăng/giảm tốc mượt theo quãng còn lại, tối đa 1,6 ô/s
   if (r.pgx !== r.tx || r.pgy !== r.ty || r.pL !== L) { r.pgx = r.tx; r.pgy = r.ty; r.pL = L; r.path = an_path(r.x, r.y, r.tx, r.ty); r.pi = 0; r.prog = null }
   let wp = r.path[r.pi], left = Math.hypot(wp.x - r.x, wp.y - r.y) + wp.rest
+  // 0.9 (chống kẹt/xoay tại chỗ): (a) đã tới rồi bị đẩy lệch ≤ 0,12 → coi như tới, kéo nhẹ về đích nếu đích trống;
+  // (b) đích bị người khác chiếm/giành (họ gần đích hơn, hoà thì id nhỏ thắng) và còn ≤ 0,7 ô → đứng lại tại chỗ, coi như tới
+  r.settled = false
+  if (left > 0.005 && left < 0.7 && !r.leaving) {
+    const tk = an_takenBy(r)
+    if (tk || (!r.moving && left < 0.12)) {
+      if (!tk) { r.x += (r.tx - r.x) * Math.min(1, 6 * s); r.y += (r.ty - r.y) * Math.min(1, 6 * s) }
+      r.settled = true; r.setX = r.tx; r.setY = r.ty; r.v = 0; r.moving = false; r.prog = null; left = 0
+    }
+  }
   r.leaving = left > 0.005 && r.sit > 0.02 // còn ngồi → đứng dậy xong mới đi
-  if (r.leaving) { r.v = 0; r.moving = false }
+  if (r.settled) { /* đứng yên tại chỗ */ }
+  else if (r.leaving) { r.v = 0; r.moving = false }
   else if (left > 0.005) {
     let vmax = Math.min(1.6 * (r.small ? 1.15 : 1), Math.sqrt(2 * 4 * left))
     if (wp.door) { const op = wp.door.room ? an_doors.get(wp.door.room)?.o ?? 0 : an_item(wp.door.it.id).op ?? 0, dd = Math.hypot(wp.x - r.x, wp.y - r.y); if (op < 0.7 && dd < 0.6) vmax = Math.min(vmax, dd > 0.1 ? 0.35 : 0) } // tới trước cửa mà cửa chưa mở → chậm lại / đứng chờ
@@ -1401,8 +1706,8 @@ function an_update(id, a, home, meetSeat, room, ms, s, L, exiting = false) {
     let budget = r.v * s, moved = 0
     while (budget > 1e-6) {
       const dx = wp.x - r.x, dy = wp.y - r.y, d = Math.hypot(dx, dy)
-      an_look(r, dx, dy)
-      if (d <= budget) { r.x = wp.x; r.y = wp.y; budget -= d; moved += d; if (r.pi >= r.path.length - 1) break; wp = r.path[++r.pi] }
+      if (d > 0.08 && r.v > 0.05) an_look(r, dx, dy) // 0.9: không quay theo vector cực ngắn / khi gần như đứng (hết xoay tại chỗ)
+      if (d <= budget) { r.x = wp.x; r.y = wp.y; budget -= d; moved += d; if (wp.wait) { r.waitUntil = an_clock + wp.wait; wp.wait = 0; budget = 0 } if (r.pi >= r.path.length - 1) break; wp = r.path[++r.pi] }
       else { r.x += dx / d * budget; r.y += dy / d * budget; moved += budget; budget = 0 }
     }
     r.step = (r.step + moved / 0.7) % 1
@@ -1435,17 +1740,40 @@ function an_update(id, a, home, meetSeat, room, ms, s, L, exiting = false) {
         if (ahead > 0 && Math.hypot(o.x - r.x, o.y - r.y) < 0.5 && !o.moving && an_grid && !(r.detourAt > an_clock - 1500)) { // người đứng chắn: tìm đường vòng quanh họ
           r.detourAt = an_clock
           const B = an_grid.b, marks = []
-          for (const ex of [-0.35, 0, 0.35]) for (const ey of [-0.35, 0, 0.35]) { const c = an_cell(o.x + ex, o.y + ey); if (c >= 0 && !B[c] && Math.hypot(o.x + ex - r.tx, o.y + ey - r.ty) > 0.4) { B[c] = 1; marks.push(c) } }
+          for (const ex of [-0.35, 0, 0.35]) for (const ey of [-0.35, 0, 0.35]) { const c = an_cell(o.x + ex, o.y + ey); if (c >= 0 && !B[c] && Math.hypot(o.x + ex - r.tx, o.y + ey - r.ty) > 0.4 && c !== an_cell(r.x, r.y)) { B[c] = 1; marks.push(c) } }
+          if (marks.length) an_pcache.clear() // 0.9: cache đường cũ (không có người chặn) làm đường vòng vô tác dụng → kẹt
           const pth = marks.length ? an_path(r.x, r.y, r.tx, r.ty) : null
           for (const c of marks) B[c] = 0
+          if (marks.length) an_pcache.clear()
           if (pth?.length) { r.path = pth; r.pi = 0; done = true; break }
         }
         if (!done && ahead > 0 && Math.hypot(dx, dy) < 0.6 && (!o.moving || String(r.id) > String(o.id))) r.waitUntil = an_clock + 700
       }
     }
-    // kẹt: 2,5 s không tiến lại gần đích → tìm đường mới, chờ một chút ngẫu nhiên cho người kia đi trước
-    if (!r.prog || left < r.prog.left - 0.25) r.prog = { left, at: an_clock }
-    else if (an_clock - r.prog.at > 2500) { r.prog = null; r.pgx = NaN; r.waitUntil = an_clock + an_rand(r) * 600 }
+    // kẹt (0.9): 1,5 s không tiến 0,25 ô → tìm đường mới né người đứng quanh (ô của họ coi như chặn), người id lớn hơn
+    // trong cặp gần nhất nhường 0,6 s (tất định); kẹt lần 3 liền mà còn ≤ 1 ô → đứng lại coi như tới
+    if (!r.prog || left < r.prog.left - 0.25) { if (r.prog && left < r.prog.left - 0.25) r.stalls = 0; r.prog = { left, at: an_clock } }
+    else if (an_clock - r.prog.at > (r.waitUntil > an_clock ? 2200 : 1200)) {
+      r.prog = null; r.stalls = (r.stalls ?? 0) + 1
+      if (r.stalls >= 2 && left < 1 && r.sc?.tx != null) { r.tx = r.x; r.ty = r.y; r.settled = true; r.setX = r.x; r.setY = r.y; r.sc && (r.sc.tx = r.x, r.sc.ty = r.y); r.stalls = 0 }
+      else {
+        let near = null, nd = 1.2
+        for (const o of an_rec.values()) { if (o === r || o.gone || o.room !== r.room) continue; const d = Math.hypot(o.x - r.x, o.y - r.y); if (d < nd) { nd = d; near = o } }
+        const pth = an_grid ? an_pathAvoid(r) : null
+        if (pth?.length) { r.path = pth; r.pi = 0 } else r.pgx = NaN
+        if (near && nd < 0.9 && String(r.id) > String(near.id)) { // nhường tất định: id lớn lùi 0,6 ô (ra khỏi khe cửa/hành lang) rồi chờ 0,7 s
+          const ux = (r.x - near.x) / (nd || 1), uy = (r.y - near.y) / (nd || 1)
+          for (const [ax, ay] of [[ux, uy], [ux - uy, uy + ux], [ux + uy, uy - ux]]) {
+            const l = Math.hypot(ax, ay), bx = r.x + ax / l * 0.6, by = r.y + ay / l * 0.6
+            if (an_grid && !an_blocked(bx, by) && !an_crossesWall(r.x, r.y, bx, by)) {
+              const rest = an_path(bx, by, r.tx, r.ty); r.path = [{ x: bx, y: by, rest: 0, wait: 700 }, ...rest]; r.pi = 0
+              for (let k = r.path.length - 2; k >= 0; k--) r.path[k].rest = r.path[k + 1].rest + Math.hypot(r.path[k + 1].x - r.path[k].x, r.path[k + 1].y - r.path[k].y)
+              break
+            }
+          }
+        }
+      }
+    }
     r.moving = Math.hypot(r.tx - r.x, r.ty - r.y) > 0.005
   } else { r.x = r.tx; r.y = r.ty; r.v = 0; r.moving = false }
   // tư thế nền
@@ -1466,9 +1794,9 @@ function an_update(id, a, home, meetSeat, room, ms, s, L, exiting = false) {
     r.idleT = 0
     return
   }
-  const atHome = Math.hypot(r.x - home.x, r.y - home.y) < 0.05
+  const atHome = Math.hypot(r.x - home.x, r.y - home.y) < 0.05 || (r.settled && !sc && !meetSeat && Math.hypot(r.x - home.x, r.y - home.y) < 0.15)
   p.act = atHome || meetSeat ? 'sit' : 'stand'; p.arms = 'idle'
-  if (meetSeat && Math.hypot(r.x - meetSeat.x, r.y - meetSeat.y) < 0.05) {
+  if (meetSeat && Math.hypot(r.x - meetSeat.x, r.y - meetSeat.y) < (r.settled ? 0.15 : 0.05)) {
     const it = an_meetNear(room.id, r.x, r.y)
     if (it) an_faceTo(r, it.wx + it.w / 2, it.wy + it.d / 2)
     const last = an_lastSpeaker()
@@ -1478,6 +1806,11 @@ function an_update(id, a, home, meetSeat, room, ms, s, L, exiting = false) {
       if (tv && Math.floor(an_clock / 3000) % 2) { p.arms = 'point'; r.P.dx = tv.wx + tv.w / 2 - r.x; r.P.dy = tv.wy + tv.d / 2 - r.y; p.point = r.P; an_hand1(r, p, r.x + r.P.dx * 0.12, r.y + r.P.dy * 0.12, 46) }
     }
     p.look = 'side'
+    const sp = last && last !== id ? an_rec.get(last) : null // 0.9: người nghe quay về người nói (nửa về tâm bàn), gật đầu theo nhịp
+    if (sp && it && an_meetSet?.has(sp.id)) {
+      an_faceTo(r, (it.wx + it.w / 2) * 0.4 + sp.x * 0.6, (it.wy + it.d / 2) * 0.4 + sp.y * 0.6); p.look = null
+      if (Math.sin(an_clock / 2300 + r.seed) > 0.4) r.leanT = 0.1 * Math.max(0, Math.sin(an_clock / 230 + r.seed))
+    }
     return
   }
   if (!atHome) return
@@ -1518,7 +1851,8 @@ function an_update(id, a, home, meetSeat, room, ms, s, L, exiting = false) {
     // waiting / done: ngả người, rảnh → cà phê / ngủ gật / điện thoại / vươn vai
     if (st === 'waiting') { p.arms = 'raise'; p.armT = 0.5 + 0.5 * Math.sin(an_clock / 900); r.leanT = -0.15; p.expr = r.pb.i < 0.4 ? 'tired' : r.expr }
     r.idleT += ms
-    if (r.idleT > 20000 && !r.sc && !r.q.length && an_rand(r) < 0.5 && an_visitPick(r, room)) r.idleT = -8000 - an_rand(r) * 20000
+    if (r.idleT > 20000 && !r.sc && !r.q.length && !r.lock && an_rand(r) < 0.4 && an_groupStart(r, room)) r.idleT = -10000 - an_rand(r) * 20000 // 0.9: rủ trò chuyện / họp
+    else if (r.idleT > 20000 && !r.sc && !r.q.length && an_rand(r) < 0.5 && an_visitPick(r, room)) r.idleT = -8000 - an_rand(r) * 20000
     else if (r.idleT > 20000 && !r.sc && !r.q.length) {
       const idle = r.pb.idle, cof = an_coffee.get(room.id)
       if (idle === 'sleep') { p.expr = 'sleep'; p.fx = 'zzz'; r.leanT = 0.35; p.arms = 'idle' }

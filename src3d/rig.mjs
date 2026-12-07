@@ -67,6 +67,7 @@ function synth(st, arms, armT, side, A, pose, out) {
     case 'point': a = side > 0 ? [0.45, sh - 0.02, 0.1] : null; break
     case 'fold': a = [0.16, sh - 0.2, -side * 0.07]; break
     case 'phone': a = [0.2, sh - 0.05, side * 0.05]; break
+    case 'call': a = side > 0 ? [0.05, (st.headLy ?? sh + 0.2) + 0.1, 0.2] : null; break // 0.9: điện thoại áp tai (theo cằm thật của rig, pushOut đẩy ra ngoài đầu)
     case 'cup': a = side > 0 ? [0.14, sh - 0.12 + 0.18 * armT, 0.06] : null; break
     case 'chin': a = side > 0 ? [0.16, sh + 0.12, 0.03] : null; break
     case 'penMouth': case 'tapPen': a = side > 0 ? [0.14, sh + 0.08, 0.04] : null; break
@@ -123,6 +124,7 @@ function propMesh(kind) {
       pad: [new THREE.BoxGeometry(0.15, 0.03, 0.08), M('#22242c', 0.4, '#5a3cff')], // tay cầm game (10.18)
       food: [new THREE.CylinderGeometry(0.09, 0.07, 0.04, 14), M('#f1e3c8', 0.6)], // hộp cơm/đĩa
       cue: [new THREE.CylinderGeometry(0.008, 0.012, 1.2, 6), M('#b58a5a', 0.5)], // cơ bida
+      stack: [new THREE.BoxGeometry(0.24, 0.14, 0.3), M('#f6f0dc', 0.85)], // 0.9: chồng giấy giao việc (bê 2 tay, gắn root giữa 2 bàn tay)
     }
   }
   const d = PROPS[kind]
@@ -134,8 +136,12 @@ const PEN_ARMS = new Set(['write', 'penMouth', 'penEar', 'tapPen', 'notes'])
 /** Gắn/đổi prop theo pose.holding (hoặc bút theo arms) vào tay đang với (reach) — mỗi rig 1 prop, chỉ đổi khi loại đổi. */
 function syncProp(rig, st, pose) {
   const kind = pose.holding ?? (PEN_ARMS.has(pose.arms) ? 'pen' : null)
-  const J = rig.joints ?? {}, hand = (pose.reach?.hand === 'L' ? J.handL : J.handR) ?? J.handR ?? J.handL
+  const J = rig.joints ?? {}, hand = kind === 'stack' ? rig.root : (pose.reach?.hand === 'L' ? J.handL : J.handR) ?? J.handR ?? J.handL
   if (!hand) return
+  if (kind === 'stack' && st.prop?.parent === hand && J.handL && J.handR) { // chồng giấy: giữa hai bàn tay, xoay theo thân
+    J.handL.getWorldPosition(C1); J.handR.getWorldPosition(C2); hand.worldToLocal(C1.add(C2).multiplyScalar(0.5))
+    st.prop.position.set(C1.x, C1.y + 0.02, C1.z); st.prop.rotation.set(0, 0, 0)
+  }
   if (st.propKind === kind && st.prop?.parent === hand) return
   if (st.prop) st.prop.removeFromParent()
   st.prop = kind ? propMesh(kind) : null; st.propKind = kind
@@ -144,6 +150,7 @@ function syncProp(rig, st, pose) {
   st.prop.scale.setScalar(sc); st.prop.position.set(0, -0.05 * sc, 0)
   if (kind === 'book' || kind === 'doc') st.prop.position.y = -0.04 * sc
   if (kind === 'pen') st.prop.rotation.z = Math.PI / 2
+  if (kind === 'stack') { st.prop.scale.setScalar(1); hand.add(st.prop); return syncProp(rig, st, pose) }
   if (kind === 'cue') { st.prop.rotation.x = Math.PI / 2; st.prop.position.z = 0.3 * sc } // ponytail: cơ thẳng theo trục tay
   hand.add(st.prop)
 }
@@ -239,6 +246,7 @@ function poseRig(rig, pose, dt) {
   }
   // 3. tay: reach/reach2 (thế giới, gán cho tay có vai gần hơn) hoặc mục tiêu tổng hợp crossfade theo blend
   rig.root.updateMatrixWorld(true)
+  st.headLy = J.head ? rig.root.worldToLocal(J.head.getWorldPosition(T1)).y : undefined // cằm (cục bộ root) cho tay 'call'
   // (không cấp phát mỗi frame: vector tạm nằm trong st)
   const W = st.W ?? (st.W = [v(), v()]), shw = st.shw ?? (st.shw = [v(), v()]), gl = st.gl ?? (st.gl = [v(), v()]), pole = st.pole ?? (st.pole = v())
   const R0 = pose.reach ?? pose.reach2, R1 = pose.reach && pose.reach2 ? pose.reach2 : null, nR = R0 ? (R1 ? 2 : 1) : 0
