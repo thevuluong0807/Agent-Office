@@ -1,6 +1,6 @@
 // node worker.test.mjs
 import assert from 'node:assert/strict'
-import { buildLive, mergeLive, parseTime, keepIdleSubagents } from './worker.mjs'
+import { buildLive, mergeLive, parseTime, keepIdleSubagents, synthMessages } from './worker.mjs'
 
 const ps = {
   worktrees: [{
@@ -98,5 +98,19 @@ assert.ok(next2.live.agents.some((a) => a.id === 'P#a' && a.state === 'done'), '
   assert.equal(u.live.saved, false, 'untitled marked')
   assert.equal(mergeLive(JSON.stringify(u), { agents: [], messages: [] }, 9, true), null, 'untitled not rewritten')
   assert.equal(JSON.parse(mergeLive(JSON.stringify(u), { agents: [], messages: [] }, 9, false)).live.saved, undefined, 'saved under a real name: mark cleared')
+}
+{ // handoffs derived from state changes (agents that never use the mailbox)
+  const A = { id: 'A', parent: null, wsId: 'w', state: 'working', title: 'a' }, B = { ...A, id: 'B' }, C = { ...A, id: 'C', wsId: 'x' }
+  const prev = { agents: [A, B, C], messages: [] }
+  const types = (l) => l.messages.map((m) => `${m.type}:${m.from}>${m.to}`)
+  const spawn = synthMessages(prev, { agents: [A, B, C, { id: 'A#s', parent: 'A', wsId: 'w', state: 'working', title: 's' }], messages: [] }, 10)
+  assert.deepEqual(types(spawn), ['dispatch:A>A#s'], 'new subagent → dispatch')
+  const back = synthMessages({ agents: [A, { id: 'A#s', parent: 'A', state: 'working' }], messages: spawn.messages }, { agents: [A, { id: 'A#s', parent: 'A', state: 'done', title: 's' }], messages: [] }, 20)
+  assert.deepEqual(types(back), ['dispatch:A>A#s', 'worker_done:A#s>A'], 'subagent finished → worker_done, earlier derived kept')
+  const hand = synthMessages(prev, { agents: [{ ...A, state: 'done' }, B, { ...C, state: 'done' }], messages: [] }, 30)
+  assert.deepEqual(types(hand), ['handoff:A>B'], 'turn ended → handoff to a working teammate of the same project only')
+  assert.equal(synthMessages(prev, { agents: [A, B, C], messages: [] }, 40).messages.length, 0, 'no change → nothing')
+  assert.equal(synthMessages(null, { agents: [A], messages: [] }).messages.length, 0, 'first snapshot → nothing')
+  assert.equal(synthMessages({ agents: [A], messages: [{ id: 'syn:x', at: 0 }] }, { agents: [A], messages: [] }, 16 * 60000).messages.length, 0, 'old derived dropped')
 }
 console.log('ok')

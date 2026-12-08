@@ -10,6 +10,7 @@ import os from 'node:os'
 const run = promisify(execFile)
 const SHIM = path.join(os.homedir(), '.config/orca/linux-orca-cli-shim/orca')
 const POLL_MS = 2000
+const SLOT_MS = 2000 // must match ft_SLOT in src/10-core.js
 const RESCAN_MS = 15000
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'out', '__pycache__'])
 
@@ -136,6 +137,31 @@ export function keepIdleSubagents(prevAgents, live) {
   return kept.length ? { ...live, agents: [...live.agents, ...kept] } : live
 }
 
+/** Agents that never use Orca's mailbox still hand work over: derive messages from state changes between two
+ *  snapshots so the office shows handoffs and meetings. Subagent spawned → dispatch parent→sub; subagent finished →
+ *  worker_done sub→parent; a top-level agent ends its turn while a teammate in the same project works → handoff
+ *  (one thread per project, so 2 within MEET_MS make a meeting). Earlier derived messages are kept in the window.
+ *  Pure, so it is testable. */
+export function synthMessages(prev, live, now = Date.now()) {
+  if (!prev?.agents) return live
+  const was = new Map(prev.agents.map((a) => [a.id, a])), cur = new Map(live.agents.map((a) => [a.id, a]))
+  const msg = (type, from, to, subject, thread) => ({ id: `syn:${type}:${from}:${to}:${now}`, type, from, fromLabel: null, to, toLabel: null, subject: clip(subject, 100), thread, at: now })
+  const out = []
+  for (const a of live.agents) {
+    const p = was.get(a.id)
+    if (a.parent && !p && cur.has(a.parent)) out.push(msg('dispatch', a.parent, a.id, a.title, a.id))
+    if (a.parent && p?.state === 'working' && a.state === 'done' && cur.has(a.parent)) out.push(msg('worker_done', a.id, a.parent, a.title, a.id))
+    if (!a.parent && p?.state === 'working' && a.state === 'done') {
+      const mate = live.agents.find((b) => b !== a && !b.parent && b.wsId === a.wsId && b.state === 'working')
+      if (mate) out.push(msg('handoff', a.id, mate.id, a.title, `ws:${a.wsId}`))
+    }
+  }
+  const kept = (prev.messages ?? []).filter((m) => m.id?.startsWith('syn:') && now - m.at <= MESSAGE_WINDOW_MS)
+  if (!out.length && !kept.length) return live
+  const messages = [...live.messages, ...kept, ...out].sort((a, b) => a.at - b.at).slice(-MAX_MESSAGES)
+  return { ...live, messages }
+}
+
 /** New file text with `live` replaced, or null when the file is not an office or nothing changed. */
 export function mergeLive(text, live, now = Date.now(), untitled = false) {
   let doc
@@ -145,7 +171,7 @@ export function mergeLive(text, live, now = Date.now(), untitled = false) {
     return null // half-written or hand-edited: never clobber it
   }
   if (!doc || doc.agenticOffice !== 1) return null
-  live = keepIdleSubagents(doc.live?.agents, live)
+  live = synthMessages(doc.live, keepIdleSubagents(doc.live?.agents, live), now)
   const same = (k) => JSON.stringify(doc.live?.[k] ?? []) === JSON.stringify(live[k] ?? [])
   // A file without `updatedAt` gets stamped once: it tells the editor the file lives on disk (see ft_save).
   // Orca's unsaved files live on disk as untitled(-N).office: `saved: false` stops the editor's auto-save there
@@ -202,6 +228,9 @@ export default async function activate(ctx) {
         lastScan = Date.now()
       }
       const live = buildLive(ps, terms, inbox)
+      // Writes land only on SLOT_MS boundaries of the wall clock; the editor commits its own edits mid-slot
+      // (ft_flush), so Orca never sees a disk write while the user's edit is unsaved ("changed on disk" loop).
+      await new Promise((r) => setTimeout(r, SLOT_MS - (Date.now() % SLOT_MS)))
       for (const file of offices) {
         const untitled = /^untitled(-\d+)?\.office$/.test(path.basename(file))
         const next = mergeLive(await fs.readFile(file, 'utf8').catch(() => ''), live, Date.now(), untitled)
@@ -216,7 +245,7 @@ export default async function activate(ctx) {
     busy = false
     if (stopped) return
     if (again) { again = false; return void tick() }
-    timer = setTimeout(tick, POLL_MS)
+    timer = setTimeout(tick, POLL_MS - SLOT_MS / 2) // polls mid-slot, writes at the next boundary
   }
 
   // Orca starts this worker only on a command or a subscribed event, and reaps it after

@@ -13,7 +13,7 @@ function syncBar() {
   const agents = office?.live?.agents
   if (!office) setStatus('File không phải .office hợp lệ')
   else if (!agents) setStatus('Chưa có dữ liệu agent: file .office phải nằm trong thư mục workspace (sâu tối đa 2 cấp)')
-  else if (office.live.saved === false) setStatus(`${members().length} agent · file chưa đặt tên, không tự lưu được (Orca lưu thành .md): tạo file <tên>.office trong cây thư mục rồi mở nó`)
+  else if (office.live.saved === false) setStatus(`${members().length} agent · file chưa đặt tên: chỉnh sửa chỉ giữ tạm tới khi đóng (Orca lưu thành .md). Muốn lưu: tạo file <tên>.office trong cây thư mục rồi mở nó`)
   else setStatus(`${members().length} agent · cập nhật ${new Date(office.live.updatedAt).toLocaleTimeString()}` + (ft_saved ? '' : ' · Ctrl+S để lưu lựa chọn'))
 }
 const ft_OLD_FLOOR = new Set(['#d8c6a5', '#5d535b', '#77695f']), ft_OLD_WALL = new Set(['#8fa3b8', '#4a4552', '#5f5452']) // = "not set"

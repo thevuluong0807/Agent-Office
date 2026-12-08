@@ -85,7 +85,9 @@ function ft_mergeConfig(mine) {
 let ft_fromDisk = false // set per document: text is not the echo of our own last applyEdit
 
 async function commit() {
-  if (readOnly || !office) return
+  // Orca's untitled-N.office can't be saved (Save as forces .md): an edit would leave its buffer dirty forever, so
+  // every worker write raises "changed on disk", live updates stop and closing asks to save in a loop. Keep it in memory.
+  if (readOnly || !office || office.live?.saved === false) return
   const mine = office.config
   // A conflict means the worker rewrote `live` meanwhile: take its text, keep our config on top.
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -121,6 +123,7 @@ function ft_save() {
 }
 
 // ---------- safe commit: debounce 400 ms, at most one applyEdit in flight ----------
+const ft_SLOT = 2000 // must match SLOT_MS in worker.mjs
 let ft_dirty = false, ft_inflight = false, ft_dragging = false, ft_timer = 0
 const ft_busy = () => ft_dirty || ft_inflight || ft_dragging
 /** Call after any config change: relayout now, save once things settle. */
@@ -155,6 +158,9 @@ async function ft_flush() {
     for (const ev of ['pointerdown', 'keydown']) window.addEventListener(ev, ft_flushOnInput, { capture: true, once: true })
     return
   }
+  // The worker writes on ft_SLOT boundaries: commit + save mid-slot so its write never lands on our unsaved buffer.
+  const ph = Date.now() % ft_SLOT
+  if (ft_onDisk() && (ph < 600 || ph > 1600)) { ft_dirty = true; ft_timer = setTimeout(ft_flush, (ft_SLOT + 650 - ph) % ft_SLOT); return }
   ft_dirty = false; ft_inflight = true
   try {
     pruneImages()
