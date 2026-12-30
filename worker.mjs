@@ -208,9 +208,9 @@ export function mergeLive(text, live, now = Date.now(), untitled = false) {
     return null // half-written or hand-edited: never clobber it
   }
   if (!doc || doc.agenticOffice !== 1) return null
-  const { prompts, queues, ...rest } = live
+  const { prompts, queues, todos, ...rest } = live
   live = synthMessages(doc.live, keepIdleSubagents(doc.live?.agents, rest), now)
-  live.tasks = buildTasks(doc.live?.tasks, live.agents, prompts, queues, now)
+  live.tasks = buildTasks(doc.live?.tasks, live.agents, prompts, queues, now, todos)
   const same = (k) => JSON.stringify(doc.live?.[k] ?? []) === JSON.stringify(live[k] ?? [])
   // A file without `updatedAt` gets stamped once: it tells the editor the file lives on disk (see ft_save).
   // Orca's unsaved files live on disk as untitled(-N).office: `saved: false` stops the editor's auto-save there
@@ -267,7 +267,8 @@ export default async function activate(ctx) {
         lastScan = Date.now()
       }
       const live = buildLive(ps, terms, inbox)
-      live.queues = await readQueues(live.agents, live.prompts).catch(() => ({}))
+      live.todos = {}
+      live.queues = await readQueues(live.agents, live.prompts, Date.now(), live.todos).catch(() => ({}))
       // Writes land only on SLOT_MS boundaries of the wall clock; the editor commits its own edits mid-slot
       // (ft_flush), so Orca never sees a disk write while the user's edit is unsaved ("changed on disk" loop).
       await new Promise((r) => setTimeout(r, SLOT_MS - (Date.now() % SLOT_MS)))

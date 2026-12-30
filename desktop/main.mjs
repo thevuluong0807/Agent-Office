@@ -53,7 +53,8 @@ async function tick() {
       if (known.some((k) => p.startsWith(k) || k.startsWith(p.slice(0, 60)))) continue
       live.agents.push(a); live.prompts[a.id] = p
     }
-    live.queues = await readQueues(live.agents, live.prompts).catch(() => ({}))
+    live.todos = {}
+    live.queues = await readQueues(live.agents, live.prompts, Date.now(), live.todos).catch(() => ({}))
     const next = mergeLive(text, live, Date.now(), false)
     if (next !== null) {
       text = next; version++; persist()
