@@ -22,6 +22,8 @@ const kb_flips = new Set(), kb_clones = new Set(), kb_flyers = new Set()
 const kb_names = new Map(), kb_looks = new Map()
 const kb_hide = new Set() // sub cards waiting for their split burst (not drawn yet)
 const kb_splitNew = [] // new sub-task ids (sub + from) since the last diff
+const kb_out = new Set() // mascots (mid) currently flying: not seated anywhere
+let kb_seats = new Map(), kb_sitOf = new Map(), kb_seatSig = '' // mid → seat task id; task id → { mid } (seated) | { same: key }
 let kb_splitInfo = new Map() // request key → { n, d } sub cards split from it / done
 let kb_doneLimit = 40, kb_byId = new Map(), kb_R = { left: 0, top: 0 }, kb_t0 = 0, kb_tick = 0, kb_diffSoon = false, kb_uid = 0
 const kb_COLS = ['todo', 'doing', 'done']
@@ -210,8 +212,8 @@ function kb_feet(svg) { // feet of a sidebar mascot in #kb coords, clamped into 
   const r = kb_rect(svg), list = kb_rect(kb_q$('#kb .kb-dock-list'))
   return { x: kb_clamp(r.x + r.w / 2, list.x + 16, list.x + list.w - 16), y: kb_clamp(r.y + r.h * 60 / 66, list.y + 30, list.y + list.h - 4) }
 }
-const kb_cardW = (r) => kb_clamp((r.h - 10) * 64 / 50, 64, kb_FB) // mascot px so it stands inside the card, card height minus padding
-function kb_spot(el) { const r = kb_rect(el), w = kb_cardW(r); return { x: r.x + r.w - 8 - w * 21 / 64, y: r.y + r.h - 5, s: w / kb_FB } }
+const kb_cardW = (r) => (Math.min(r.h, 112) - 30) * 1.08 // mascot px so it stands inside the card (same formula as .kb-sit in CSS)
+function kb_spot(el) { const r = kb_rect(el), w = kb_cardW(r); return { x: r.x + r.w - 8 - w * 21 / 64, y: r.y + Math.min(r.h, 112) - 5, s: w / kb_FB } }
 
 /** Scroll only the given box (never #kb/body, which are overflow:hidden but still scrollable from script). */
 function kb_reveal(el, box, axis) {
@@ -238,6 +240,14 @@ function kb_agents() {
     if (!g || at > g.at) gone.set(r, { id: r, title: t.agentLabel ?? r, ws: t.workspace, state: 'gone', type: t.agentType, at })
   }
   return out.concat([...gone.values()].sort((a, b) => b.at - a.at))
+}
+/** Which mascot works a card: a subagent ("pane#subN") gets its own helper mascot, everything else the CLI's. */
+const kb_mid = (t) => { const a = String(t?.agent ?? ''); return t?.sub && a.includes('#') ? a : kb_root(t) }
+function kb_lookM(mid) {
+  if (!mid.includes('#')) return kb_look(mid)
+  let L = kb_looks.get(mid)
+  if (!L) { const r = mid.split('#')[0], n = parseInt(mid.split('#sub')[1]) || 1, P = kb_look(r); L = { ...kb_tint(P, n - 1), name: `${P.name} ${n + 1}` }; kb_looks.set(mid, L) }
+  return L
 }
 const kb_shows = (t) => !kb_filter || kb_filter.has(kb_root(t))
 /** What the agent is doing right now, from live tool + toolInput ("Đang đọc hooks/sign.ts"). */
@@ -288,18 +298,18 @@ function kb_diff() {
   const moved = []
   for (const t of kb_tasks.values()) if (!kb_busy.has(t.id) && kb_shown.get(t.id) !== kb_st(t)) moved.push(t)
   if (!moved.length) { for (const root of kb_q.keys()) kb_pump(root); return }
-  const instant = [], anim = kb_active() && !kb_rm() && moved.length <= 8, jobs = new Map()
+  const instant = [], anim = kb_active() && !kb_rm() && moved.length <= 16, jobs = new Map() // bulk loads snap; normal traffic always animates (per-mascot queues cap at 2)
   for (const t of moved) {
     const root = kb_root(t), el = kb_cards.get(t.id)
     if (!anim || !el?.isConnected || !kb_slots.has(root)) { instant.push(t); continue }
-    const k = [root, t.parentKey ?? t.key, kb_shown.get(t.id), kb_st(t)].join('|')
-    if (!jobs.has(k)) jobs.set(k, { root, ids: [] })
+    const mid = kb_mid(t), k = [mid, t.parentKey ?? t.key, kb_shown.get(t.id), kb_st(t)].join('|')
+    if (!jobs.has(k)) jobs.set(k, { root, mid, ids: [] })
     jobs.get(k).ids.push(t.id)
   }
   for (const job of jobs.values()) {
-    const q = kb_q.get(job.root) ?? []
+    const q = kb_q.get(job.mid) ?? []
     if (q.length >= 2) { for (const id of job.ids) instant.push(kb_tasks.get(id)); continue } // queue full: catch up instantly
-    q.push(job); kb_q.set(job.root, q)
+    q.push(job); kb_q.set(job.mid, q)
     for (const id of job.ids) kb_busy.add(id)
   }
   if (instant.length) {
@@ -329,7 +339,7 @@ function kb_splits() {
     const src = [...kb_tasks.values()].find((t) => t.key === g.from), el = src && kb_cards.get(src.id), root = src ? kb_root(src) : ''
     if (!kb_active() || kb_rm() || !el?.isConnected || !kb_slots.has(root) || kb_busy.has(src.id) || g.ids.length < 2) continue // plain pop-in / cross-fade
     const q = kb_q.get(root) ?? []
-    q.push({ type: 'burst', root, srcId: src.id, ids: g.ids }); kb_q.set(root, q)
+    q.push({ type: 'burst', root, mid: root, srcId: src.id, ids: g.ids }); kb_q.set(root, q)
     kb_busy.add(src.id)
     for (const id of g.ids) { kb_busy.add(id); kb_hide.add(id); kb_new.delete(id) }
   }
@@ -337,7 +347,7 @@ function kb_splits() {
 /** Leaving the view (or a reset): end every trip at its end state. */
 function kb_flush() {
   for (const g of kb_run.values()) g.return()
-  kb_run.clear(); kb_q.clear(); kb_busy.clear(); kb_hide.clear()
+  kb_run.clear(); kb_q.clear(); kb_busy.clear(); kb_hide.clear(); kb_out.clear()
   for (const t of kb_tasks.values()) kb_shown.set(t.id, kb_st(t))
 }
 
@@ -372,7 +382,7 @@ function kb_groups() { // request key → number of cards in that request (incl.
 }
 function kb_fill(el, t, st, groups) {
   const kind = kb_KIND[t.kind] ? t.kind : 'code', [kindVi, kc] = kb_KIND[kind], prio = kb_PRIO[t.priority] ? t.priority : 'normal'
-  const root = kb_root(t), L = kb_look(root), gk = t.parentKey ?? (t.sub ? t.from : null) ?? (groups.has(t.key) ? t.key : null), cancel = t.outcome === 'cancel'
+  const root = kb_root(t), sit = st === 'doing' ? kb_sitOf.get(t.id) : null, L = kb_lookM(kb_mid(t)), gk = t.parentKey ?? (t.sub ? t.from : null) ?? (groups.has(t.key) ? t.key : null), cancel = t.outcome === 'cancel'
   const ag = kb_byId.get(root), cli = ag?.title ?? t.agentLabel ?? root
   let line, time, prog = 0
   if (st === 'done') { line = cancel ? 'Đã huỷ' : `Xong ${kb_ago(t.finished ?? t.created)}${t.started && t.finished ? ' · mất ' + kb_dur(t.finished - t.started) : ''}`; time = '' }
@@ -384,10 +394,11 @@ function kb_fill(el, t, st, groups) {
   } else { line = t.desc || 'Chờ agent nhận việc'; time = kb_ago(t.created) }
   const sp = kb_splitInfo.get(t.key)
   if (sp && st !== 'done') { line = `${sp.n} việc song song · ${sp.d}/${sp.n} xong`; prog = Math.round(100 * sp.d / sp.n) }
-  const sig = [t.title, t.desc, st, kind, prio, root, t.workspace, gk, groups.get(gk), t.outcome, t.sub, line, time, prog, L.name].join('\u0001')
+  const seat = sit?.mid ? kb_sit(t, L, sit.mid) : null
+  const sig = [t.title, t.desc, st, kind, prio, root, t.workspace, gk, groups.get(gk), t.outcome, t.sub, line, time, prog, L.name, seat?.key, sit?.same].join('\u0001')
   el.style.setProperty('--kc', kc)
   el.style.setProperty('--gc', gk ? ds_hsl(((ds_hash(gk) % 997) * 137.508) % 360, 70, 62) : 'transparent')
-  el.className = `kb-card kb-s-${st}` + (gk ? ' kb-g' : '') + (cancel ? ' kb-cancel' : '') + (kb_open.has(t.id) ? ' kb-open' : '') +
+  el.className = `kb-card kb-s-${st}` + (gk ? ' kb-g' : '') + (cancel ? ' kb-cancel' : '') + (kb_open.has(t.id) ? ' kb-open' : '') + (seat ? ' kb-seated' : '') +
     ['kb-hold', 'kb-landed', 'kb-flash'].filter((c) => el.classList.contains(c)).map((c) => ' ' + c).join('')
   el.setAttribute('aria-expanded', String(kb_open.has(t.id)))
   if (el._sig === sig) return
@@ -396,6 +407,7 @@ function kb_fill(el, t, st, groups) {
   el.innerHTML =
     `<div class="kb-c-top"><span class="kb-sc">${kb_statusIco(st, cancel)}</span><span class="kb-key">${kb_esc(t.key ?? t.id)}</span>` +
     (gk ? `<span class="kb-grp" title="Cùng yêu cầu ${kb_esc(gk)}: ${groups.get(gk) ?? 1} việc">${kb_ico('link', 11)}${groups.get(gk) ?? 1}</span>` : '') +
+    (sit?.same ? `<span class="kb-same" title="${kb_esc(L.name)} đang ngồi làm ${kb_esc(sit.same)}, sẽ làm tiếp thẻ này">${kb_svg(L, 14, 'kb-mini')}cùng mascot</span>` : '') +
     (time ? `<span class="kb-time">${time}</span>` : '') + `</div>` +
     `<h4 class="kb-c-title">${kb_esc(t.title || '(không tiêu đề)')}</h4>` +
     `<p class="kb-c-act">${kb_esc(line)}</p>` +
@@ -408,7 +420,20 @@ function kb_fill(el, t, st, groups) {
     (gk ? `<dt>Yêu cầu</dt><dd>${kb_esc(gk)} · ${groups.get(gk) ?? 1} việc</dd>` : '') +
     `<dt>Ưu tiên</dt><dd>${kb_PRIO[prio][0]}</dd>` +
     `<dt>Tạo</dt><dd>${kb_abs(t.created)}</dd><dt>Bắt đầu</dt><dd>${kb_abs(t.started)}</dd><dt>Kết thúc</dt><dd>${kb_abs(t.finished)}</dd>` +
-    (t.started && t.finished ? `<dt>Thời lượng</dt><dd>${kb_dur(t.finished - t.started)}</dd>` : '') + `</dl></div>`
+    (t.started && t.finished ? `<dt>Thời lượng</dt><dd>${kb_dur(t.finished - t.started)}</dd>` : '') + `</dl></div>` + (seat ? seat.html() : '')
+}
+// seated work pose per kind: prop + CSS loop (.kb-w-<kind>); ~1.2–1.8 s per cycle, phase and speed hashed per mascot so they never sync
+const kb_SIT = { code: 'laptop', chat: '', fix: 'wrench', research: 'magnifier', ui: 'brush', test: 'flask', docs: 'paper', ops: 'box' }
+function kb_sit(t, L, mid) {
+  const kind = kb_SIT[t.kind] !== undefined ? t.kind : 'code', a = kb_byId.get(t.agent) ?? (mid.includes('#') ? null : kb_byId.get(mid))
+  const ov = a?.state === 'blocked' ? '!' : a?.state === 'waiting' ? '?' : '', long = !!t.started && Date.now() - t.started > 6e5
+  const h = kb_mix('sit·' + mid), d = (1.2 + (h % 600) / 1000).toFixed(2), dl = (((h >>> 10) % 1000) / 1000 * 3).toFixed(2)
+  return {
+    key: [mid, kind, ov, long].join(),
+    html: () => `<div class="kb-sit kb-w-${kind}${ov ? ' kb-ov' : ''}${long ? ' kb-long' : ''}" style="--d:${d}s;--dl:-${dl}s" aria-hidden="true">` +
+      kb_svg(L, kb_FB).replace('<g class="kb-prop"></g>', `<g class="kb-prop">${kb_SIT[kind] ? kb_PROPS[kb_SIT[kind]](kb_SHAPES[L.shape]) : ''}</g>`) +
+      `<i class="kb-fx"></i><i class="kb-fx kb-fx2"></i>${kind === 'chat' ? '<i class="kb-dots"><b></b><b></b><b></b></i>' : ''}${ov ? `<i class="kb-bub">${ov}</i>` : ''}</div>`,
+  }
 }
 function kb_card(t) {
   let el = kb_cards.get(t.id)
@@ -446,6 +471,14 @@ function kb_render(flip) {
   cols.todo.sort((a, b) => (a.created ?? 0) - (b.created ?? 0)) // queue: next up on top
   cols.doing.sort((a, b) => (b.started ?? b.created ?? 0) - (a.started ?? a.created ?? 0))
   cols.done.sort((a, b) => (b.finished ?? b.created ?? 0) - (a.finished ?? a.created ?? 0))
+  // seats: each mascot sits on its first In-progress card (unless it is flying); its other cards get a "cùng mascot" marker
+  kb_seats = new Map(); kb_sitOf = new Map()
+  for (const t of cols.doing) {
+    const mid = kb_mid(t)
+    if (kb_out.has(mid) || kb_cards.get(t.id)?.classList.contains('kb-hold')) continue
+    const at = kb_seats.get(mid)
+    if (at == null) { kb_seats.set(mid, t.id); kb_sitOf.set(t.id, { mid }) } else kb_sitOf.set(t.id, { same: kb_tasks.get(at)?.key ?? '' })
+  }
   const doneShow = cols.done.filter((t, i) => i < kb_doneLimit || kb_busy.has(t.id)) // carried cards stay even past the cut
   const apply = () => {
     for (const s of kb_COLS) {
@@ -468,6 +501,8 @@ function kb_render(flip) {
     }
   }
   if (flip) kb_flip(apply); else apply()
+  const ss = [...kb_seats].join() + '|' + [...kb_out].join()
+  if (ss !== kb_seatSig) { kb_seatSig = ss; kb_dock() }
   for (const id of kb_new) { // new requests pop into their column
     const el = kb_cards.get(id)
     if (!el?.isConnected) continue
@@ -523,14 +558,16 @@ function kb_dock() {
     keep.add(a.id)
     if (list.children[i] !== s.slot) list.insertBefore(s.slot, list.children[i] ?? null)
     const st = kb_STATE[a.state] ?? kb_STATE.done, cur = doing.get(a.id), on = !kb_filter || kb_filter.has(a.id)
-    const act = kb_activity(a), now = a.state === 'gone' ? 'Đã đóng' : cur ? `${cur.key} · ${act ?? 'đang xử lý'}` : a.state === 'working' ? act : st[0]
+    const act = kb_activity(a), seatKey = kb_tasks.get(kb_seats.get(a.id))?.key, away = kb_out.has(a.id) || !!seatKey
+    const now = a.state === 'gone' ? 'Đã đóng' : seatKey ? `Đang làm ${seatKey}` : kb_out.has(a.id) ? 'Đang chạy trên bảng' : cur ? `${cur.key} · ${act ?? 'đang xử lý'}` : a.state === 'working' ? act : st[0]
+    s.rig.away = away; s.card = kb_seats.get(a.id) ?? null
     s.rig.state = a.state; s.rig.work = kb_workOf(a, cur?.kind)
-    const sig = [a.title, a.type, a.state, now, on, !!kb_filter].join('|')
+    const sig = [a.title, a.type, a.state, now, on, !!kb_filter, away].join('|')
     if (sig === s.sig) return
     s.sig = sig
     s.slot.className = `kb-agent kb-st-${st[1]}` + (on ? '' : ' kb-off') + (kb_filter && on ? ' kb-pick' : '') + (s.rig.away ? ' kb-away' : '')
     s.slot.setAttribute('aria-pressed', String(!!kb_filter && on))
-    s.slot.title = `${L.name} — ${a.title ?? a.id}${a.ws ? ' · ' + a.ws : ''}\nTính cách: ${L.pers.t}, ${L.flavor}\nBấm để ${!kb_filter ? 'chỉ xem CLI này' : on ? 'bỏ khỏi bộ lọc' : 'thêm vào bộ lọc'}`
+    s.slot.title = `${L.name} — ${a.title ?? a.id}${a.ws ? ' · ' + a.ws : ''}\nTính cách: ${L.pers.t}, ${L.flavor}${seatKey ? `\nBấm mascot để tới thẻ ${seatKey}` : ''}\nBấm để ${!kb_filter ? 'chỉ xem CLI này' : on ? 'bỏ khỏi bộ lọc' : 'thêm vào bộ lọc'}`
     kb_q$('.kb-a-name', s.slot).textContent = L.name
     kb_q$('.kb-a-cli', s.slot).textContent = a.type ?? a.title ?? ''
     kb_q$('.kb-a-now', s.slot).textContent = now
@@ -740,22 +777,59 @@ function kb_cloneTick(o, dt) {
   o.c.style.transform = `translate3d(${o.px.x.toFixed(1)}px, ${o.py.x.toFixed(1)}px, 0) rotate(${o.rot.x.toFixed(2)}deg) scale(${(1 + o.lift.x * 0.04).toFixed(4)})`
   o.c.classList.toggle('kb-lifted', o.lift.t > 0.5)
 }
+/** Where a mascot is now: its seat card, else (CLI mascot) its sidebar seat. null = nowhere (helper not seated). */
+function kb_where(mid) {
+  const c = kb_cards.get(kb_seats.get(mid))
+  if (c?.isConnected && !kb_out.has(mid)) return () => kb_spot(c)
+  const d = !mid.includes('#') && kb_slots.get(mid)
+  return d ? () => ({ ...kb_feet(d.rig.svg), s: kb_DW / kb_FB }) : null
+}
+/** First In-progress card (display order) this mascot should sit on after a trip. */
+function kb_seatFor(mid) {
+  const list = kb_q$('#kb .kb-col[data-s="doing"] .kb-list')
+  return [...(list?.children ?? [])].find((el) => !el.classList.contains('kb-hold') && kb_mid(kb_tasks.get(el.dataset.id)) === mid) ?? null
+}
+/** Take a mascot off its seat (card or sidebar) into a flyer at the same spot. */
+function kb_takeOff(mid, root) {
+  const at = kb_where(mid), dock = kb_slots.get(root), L = kb_lookM(mid), f = kb_flyerL(L)
+  const p = at?.() ?? kb_where(root)?.() ?? { x: 0, y: 0, s: 0.05 }
+  Object.assign(f, { x: p.x, y: p.y, s: at ? p.s : 0.05 }) // a helper with no seat pops out of its CLI mascot
+  if (!mid.includes('#') && dock && !kb_seats.has(mid)) kb_copyRig(dock.rig, f.rig)
+  kb_out.add(mid)
+  kb_render(false); kb_dock()
+  return f
+}
+/** End of a trip: sit on the mascot's next In-progress card, else go home (CLI mascot) or merge back into the CLI mascot (helper). */
+function* kb_settle(f, mid, root, L, rng) {
+  const card = kb_seatFor(mid)
+  if (card) { yield* kb_leg(f, () => kb_spot(card), kb_pickStyle(L, rng), rng, () => kb_spot(card).s); return }
+  if (!mid.includes('#')) { const d = kb_slots.get(root); if (d) yield* kb_leg(f, () => kb_feet(d.rig.svg), kb_pickStyle(L, rng), rng, () => kb_DW / kb_FB); return }
+  const to = kb_where(root)
+  if (!to) return
+  yield* kb_crouch(f, 0.05)
+  yield* kb_hop(f, () => { const p = to(); return { x: p.x, y: p.y - p.s * 40 } }, { h: 44, dur: 0.36 / f.sp, ease: kb_easeIO, sTo: () => 0.04 })
+  const host = [...kb_flyers].find((g) => g !== f && g.rig.L === kb_lookM(root))
+  if (host) host.rig.sq.v -= 2.4; else { const d = kb_slots.get(root); if (d) d.rig.sq.v -= 2.4 }
+}
+function kb_land2(mid, f, dock) { // the flyer becomes the seat again (card or sidebar) in the same frame
+  kb_out.delete(mid)
+  if (f) { if (!mid.includes('#') && dock && !kb_seatFor(mid)) kb_copyRig(f.rig, dock.rig); f.el.remove(); kb_flyers.delete(f) }
+  if (dock) dock.rig.last = ''
+  kb_render(false); kb_dock()
+}
 function* kb_trip(job) {
-  const dock = kb_slots.get(job.root), clones = []
+  const dock = kb_slots.get(job.root), clones = [], mid = job.mid ?? job.root
   let f = null, departed = false
   try {
     const els = job.ids.map((id) => kb_cards.get(id)).filter((e) => e?.isConnected)
-    if (!dock || !els.length) return
-    const L = dock.rig.L, rng = kb_rng(ds_hash(job.ids.join() + '>' + kb_st(kb_tasks.get(job.ids[0]))))
-    f = kb_flyer(job.root)
-    const home = () => kb_feet(dock.rig.svg), sDock = () => kb_DW / kb_FB
-    Object.assign(f, home())
-    kb_copyRig(dock.rig, f.rig)
-    dock.rig.away = true; dock.slot.classList.add('kb-away')
-    if ((kb_q.get(job.root)?.length ?? 0) > 0) f.sp *= 1.3 // more work waiting: hurry
+    if (!els.length || (!dock && !mid.includes('#'))) return
+    const L = kb_lookM(mid), rng = kb_rng(ds_hash(job.ids.join() + '>' + kb_st(kb_tasks.get(job.ids[0]))))
+    f = kb_takeOff(mid, job.root)
+    if ((kb_q.get(mid)?.length ?? 0) > 0) f.sp *= 1.3 // more work waiting: hurry
     const lead = els[0], spot = () => kb_spot(lead), sCard = () => kb_spot(lead).s
-    kb_reveal(dock.slot, dock.slot.parentElement, 'y'); kb_reveal(dock.slot, dock.slot.parentElement, 'x'); kb_revealCard(lead)
-    // 1. down onto the card, landing inside its right-hand side
+    if (dock) { kb_reveal(dock.slot, dock.slot.parentElement, 'y'); kb_reveal(dock.slot, dock.slot.parentElement, 'x') }
+    kb_revealCard(lead)
+    // 1. onto the card (already there when it sits on it), landing inside its right-hand side
     yield* kb_leg(f, spot, kb_pickStyle(L, rng), rng, sCard)
     // 2. grab: the card dips on contact, then lifts and tilts with a shadow
     f.rig.crouch = -0.12
@@ -787,15 +861,14 @@ function* kb_trip(job) {
     } else yield* kb_wait(0.08)
     yield* kb_wait(0.06)
     f.rig.mood = null
-    // 5. back to the sidebar and settle
-    yield* kb_leg(f, home, kb_pickStyle(L, rng), rng, sDock)
-    yield* kb_wait(0.04)
+    // 5. sit down on its In-progress card, or go home / merge back
+    yield* kb_settle(f, mid, job.root, L, rng)
+    yield* kb_wait(0.03)
   } finally {
     for (const o of clones) kb_unclone(o)
     if (!departed) for (const id of job.ids) { const t = kb_tasks.get(id); if (t) kb_shown.set(id, kb_st(t)) }
     for (const id of job.ids) kb_busy.delete(id)
-    if (f) { kb_copyRig(f.rig, dock.rig); f.el.remove(); kb_flyers.delete(f) }
-    if (dock) { dock.rig.away = false; dock.slot.classList.remove('kb-away'); dock.rig.last = '' }
+    kb_land2(mid, f, dock)
     kb_diffSoon = true // the data may have moved on while we travelled
   }
 }
@@ -820,15 +893,13 @@ function kb_pull(r, i, n) {
 function* kb_burst(job) {
   const dock = kb_slots.get(job.root), src = kb_cards.get(job.srcId), parts = [], helpers = [], fx = [], near = []
   let f = null, torn = false
+  const subs = job.ids.map((id) => kb_tasks.get(id)).filter(Boolean)
   try {
-    const subs = job.ids.map((id) => kb_tasks.get(id)).filter(Boolean)
     if (!dock || !src?.isConnected || subs.length < 2) return
     subs.sort((a, b) => String(a.key).localeCompare(String(b.key), 'en', { numeric: true }))
     const n = subs.length, L = dock.rig.L, rng = kb_rng(ds_hash(job.ids.join() + '/burst'))
-    f = kb_flyer(job.root)
-    const home = () => kb_feet(dock.rig.svg)
-    Object.assign(f, home()); kb_copyRig(dock.rig, f.rig)
-    dock.rig.away = true; dock.slot.classList.add('kb-away')
+    f = kb_takeOff(job.root, job.root)
+    for (const t of subs) kb_out.add(kb_mid(t))
     kb_reveal(dock.slot, dock.slot.parentElement, 'y'); kb_reveal(dock.slot, dock.slot.parentElement, 'x'); kb_revealCard(src)
     // 1. gather: the agent hops onto the request, its helpers pop out of it and grab the edges
     yield* kb_leg(f, () => kb_spot(src), kb_pickStyle(L, rng), rng, () => kb_spot(src).s)
@@ -839,7 +910,7 @@ function* kb_burst(job) {
     yield* kb_crouch(f, 0.06)
     kb_land(f, yield* kb_hop(f, () => boss, { h: 26, dur: 0.24 / f.sp, ease: kb_easeIO, sTo: () => hs * 1.25 }), 0)
     yield* kb_all(subs.map((t, i) => kb_after(i * 0.07 / f.sp, (function* () {
-      const h = kb_flyerL(kb_tint(L, i))
+      const h = kb_flyerL(kb_lookM(kb_mid(t)))
       Object.assign(h, { x: f.x, y: f.y - hpx * 0.35, s: 0.05, sp: f.sp })
       helpers[i] = h; f.rig.sq.v += 3.2; f.rig.wob.v += (i % 2 ? 1 : -1) * 120 // each helper pops out of the agent
       const imp = yield* kb_hop(h, () => stand[i], { h: 30 + rng() * 34, dur: (0.26 + rng() * 0.1) / h.sp, peak: 0.42, side: rng() * 2 - 1, ease: kb_easeIO, sTo: () => hs })
@@ -940,37 +1011,31 @@ function* kb_burst(job) {
       yield* kb_wait(0.05 + rng() * 0.08)
       if (!o.sub?.isConnected) return
       const spot = () => kb_spot(o.sub)
-      yield* kb_leg(h, spot, rng() < 0.5 ? 'chill' : 'calm', rng, () => spot().s * 0.9)
-      h.rig.state = 'working'; h.rig.work = kb_KIND[o.t.kind] ? o.t.kind : 'code'
-      let t = 0
-      while (t < 1.0) { const dt = yield; t += dt; const p = spot(); h.x = p.x; h.y = p.y; h.s = p.s * 0.9 }
-      h.rig.state = 'done'; h.rig.mood = 'happy'
-      const imp2 = yield* kb_hop(h, () => ({ x: f.x, y: f.y - f.s * 50 }), { h: 40 + rng() * 30, dur: 0.34 / sp, ease: kb_easeIO, sTo: () => 0.04 })
-      f.rig.sq.v -= 2 + imp2 * 0.3; f.rig.wob.v += dir * 90
-      h.el.remove(); kb_flyers.delete(h); helpers[i] = null
+      yield* kb_leg(h, spot, rng() < 0.5 ? 'chill' : 'calm', rng, () => spot().s)
+      // sits down on its sub card for good: the flyer becomes the card's seated mascot
+      while (!o.done) yield
+      kb_land2(kb_mid(o.t), h, null); helpers[i] = null
     }
     const boss2 = function* () { // the agent is tossed up by the snap, then lands on the reformed request card
       f.rig.mood = 'happy'; f.rig.sq.v += 4
       kb_land(f, yield* kb_hop(f, () => kb_spot(src), { h: 46, dur: 0.42 / f.sp, ease: kb_easeIO, spin: rng() < 0.5 ? 360 : -360, sTo: () => kb_spot(src).s }), 0)
       f.rig.mood = null
-      let t = 0
-      while (helpers.some(Boolean) && t < 4) { const dt = yield; t += dt; const p = kb_spot(src); f.x = p.x; f.y = p.y }
     }
     yield* kb_all([...parts.map(fly), ...helpers.map(crew), boss2()])
-    // 5. home
-    yield* kb_leg(f, home, kb_pickStyle(L, rng), rng, () => kb_DW / kb_FB)
-    yield* kb_wait(0.04)
+    // 5. the agent sits on the request card (or its next In-progress card), else goes home
+    yield* kb_settle(f, job.root, job.root, L, rng)
+    yield* kb_wait(0.03)
   } finally {
     for (const o of parts) { o.strip.remove(); o.card?.remove(); o.sub?.classList.remove('kb-hold') }
-    for (const h of helpers) if (h) { h.el.remove(); kb_flyers.delete(h) }
+    helpers.forEach((h, i) => { if (h) kb_land2(kb_mid(subs[i]), h, null) })
     for (const el of fx) el.remove()
     for (const [el] of near) if (el._f) { el._f.y.t = 0; el._f.k = el._f.c = undefined }
     src?.classList.remove('kb-hold')
     for (const id of job.ids) kb_hide.delete(id)
     if (!torn) for (const id of [job.srcId, ...job.ids]) { const x = kb_tasks.get(id); if (x) kb_shown.set(id, kb_st(x)) }
     for (const id of [job.srcId, ...job.ids]) kb_busy.delete(id)
-    if (f) { kb_copyRig(f.rig, dock.rig); f.el.remove(); kb_flyers.delete(f) }
-    if (dock) { dock.rig.away = false; dock.slot.classList.remove('kb-away'); dock.rig.last = '' }
+    for (const t of subs) kb_out.delete(kb_mid(t))
+    kb_land2(job.root, f, dock)
     kb_diffSoon = true
   }
 }
@@ -1060,7 +1125,9 @@ function kb_init() {
   const side = kb_q$('.kb-side', root)
   side.addEventListener('click', (e) => {
     if (e.target.closest('.kb-clear')) return kb_setFilter(null)
-    const s = e.target.closest('.kb-agent'); if (s) kb_toggleFilter(s.dataset.id)
+    const s = e.target.closest('.kb-agent'), c = s && e.target.closest('.kb-seat') && kb_cards.get(kb_slots.get(s.dataset.id)?.card)
+    if (c?.isConnected) { kb_revealCard(c); kb_flash(c); return } // away seat: jump to the card the mascot sits on
+    if (s) kb_toggleFilter(s.dataset.id)
   })
   // the floating #bar can wrap to several rows: keep the board right under it
   const bar = kb_q$('#bar'), fit = () => root.style.setProperty('--kb-top', Math.round(bar.getBoundingClientRect().bottom + 10) + 'px')

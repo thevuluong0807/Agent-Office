@@ -191,3 +191,96 @@ MEDIA='[{"name":"prefers-reduced-motion","value":"reduce"}]' node --experimental
 **Còn mở:**
 - Khung 50–67 ms lúc mascot phụ đáp hoặc biến mất mới đo trên Chrome headless (raster phần mềm), chưa đo trên máy thật.
 - Sub task của agent con không có trong `live.agents` nên dòng hoạt động lấy theo agent gốc.
+
+## Vòng 1.3: mascot ngồi làm trên thẻ In-progress
+
+**Phản tư:**
+- Khớp: mascot ở lại trên thẻ suốt thời gian thẻ ở In-progress; đủ 8 hoạt cảnh theo loại, lớp phủ !/? và ngáp; ghế sidebar hiện "đang làm"; hành trình To-do → ngồi làm → Done → về chạy đúng.
+- Lệch: p95 thời gian khung là 33 ms khi có 16 mascot ngồi (đo trên Chrome headless, raster phần mềm).
+- Sửa: tách mascot thành layer riêng. Chưa đạt 16,7 ms trên headless, xem mục "Còn mở".
+
+**Mô hình:**
+- Mỗi thẻ có một mascot phụ trách, `kb_mid(t)`:
+  - sub task của subagent (`pane#subN`) có mascot phụ riêng, `kb_lookM` = màu lệch của CLI, trùng với mascot phụ trong burst;
+  - mọi thẻ khác dùng mascot của CLI.
+- Mỗi mascot ngồi trên thẻ In-progress đầu tiên của nó theo thứ tự hiển thị (`kb_seats`), trừ khi đang bay (`kb_out`).
+- Các thẻ doing khác của cùng mascot có chip "cùng mascot", di chuột vào sẽ báo mascot đang ngồi ở thẻ nào.
+
+**Ghế trên thẻ (`.kb-sit`):**
+- Mascot là SVG nằm trong chính thẻ, nên cuộn và FLIP đi theo thẻ mà không cần JS mỗi khung.
+- Kích thước và vị trí tính cùng công thức với `kb_spot()`: `w = (min(h, 112) - 30) × 1,08`. Nhờ vậy flyer đáp xuống và biến thành ghế ở đúng chỗ, trong cùng một khung.
+- Tiêu đề, dòng hoạt động và thanh tiến độ chừa 62 px bên phải cho mascot.
+
+**Hoạt cảnh theo loại** (chỉ CSS, chu kỳ 1,2–1,8 s, tốc độ và pha băm theo từng mascot qua `--d` / `--dl` nên không chạy đồng bộ):
+
+| Loại | Hoạt cảnh |
+|---|---|
+| code | gõ phím, màn hình nháy, thỉnh thoảng bay `</>` |
+| fix | vung cờ lê rồi gõ, thân nén lại lúc va, có tia `✦` |
+| research | kính lúp quét qua lại, đầu nghiêng, mắt nhìn theo |
+| ui | nét cọ để lại vệt màu mờ dần |
+| test | lắc bình, bọt nổi lên |
+| docs | bút viết nguệch ngoạc, thỉnh thoảng lật trang |
+| ops | nâng thùng, thân gồng |
+| chat | đung đưa, bong bóng "•••" |
+
+- Tất cả đều có chớp mắt.
+- Agent `blocked` hoặc `waiting`: mascot ngừng làm, hiện bóng "!" hoặc "?" nảy nhẹ.
+- Thẻ chạy quá 10 phút: thỉnh thoảng vươn vai hoặc ngáp.
+
+**Hành trình (`kb_trip`):**
+- Mascot rời ghế (thẻ hoặc sidebar) bằng `kb_takeOff`. Mascot phụ chưa có ghế thì bật ra từ mascot CLI.
+- Mascot nhặt thẻ và chở sang cột mới, rồi `kb_settle`:
+  - nếu nó còn thẻ In-progress thì ngồi xuống thẻ đó;
+  - nếu không, mascot CLI về sidebar, còn mascot phụ nhảy về và nhập lại vào mascot CLI.
+- Hàng đợi tính theo từng mascot, nên mascot phụ và mascot CLI chạy song song.
+- Ngưỡng "chuyển thẳng không hoạt cảnh" nâng từ 8 lên 16 thay đổi một lúc. Luồng bình thường (To-do ≥ 4 s → doing ≥ 3 s → done) luôn có hoạt cảnh. Mỗi mascot giữ tối đa 2 việc chờ.
+
+**Burst:**
+- Agent cất cánh từ ghế của nó.
+- Mascot phụ ngồi luôn trên sub thẻ khi mảnh của chúng đáp xuống.
+- Agent ngồi lại trên thẻ yêu cầu.
+
+**Sidebar:**
+- Khi mascot đang ngồi hoặc đang bay, ghế hiện viền đứt mờ và dòng "Đang làm AO-x" (hoặc "Đang chạy trên bảng").
+- Bấm vào ghế: cuộn tới thẻ mascot đang ngồi và nháy sáng thẻ đó.
+- Bấm phần chữ của dòng: vẫn là lọc theo CLI.
+
+**Dừng khi khuất:**
+- Dùng `content-visibility: auto` có sẵn trên thẻ: thẻ ngoài màn hình không được style hay paint, nên vòng lặp không chạy.
+- Bảng bị `display: none` khi ẩn view.
+- Không cần IntersectionObserver riêng.
+
+**Kiểm tra** (chạy trong `dev/out` sau khi dựng `kanban-b.html` như ở vòng 1.2):
+```
+node build.mjs && node worker.test.mjs                                    # ok
+node --experimental-websocket kanban-frames.mjs kanban-b.html kanban-v13k kanban-v13k.json 1280,1500 9422   # 8 loại + lớp phủ
+node --experimental-websocket kanban-frames.mjs kanban-b.html kanban-v13t kanban-v13t.json 1280,760 9423    # trip To-do → ngồi → Done → về; sub → Done → nhập lại
+node --experimental-websocket kanban-frames.mjs kanban-b.html kanban-v13fps kanban-v13fps.json 1280,1500 9424
+```
+
+**Ảnh:**
+- `dev/out/kanban-v13-kinds.png`: 8 loại × 10 khung, mỗi khung cách 170 ms.
+- `dev/out/kanban-v13-board.png`: cả bảng với 15 mascot ngồi, có "?" và "!".
+- `dev/out/kanban-v13-seat.png`: fixture.
+- `dev/out/kanban-v13-trip.png`: a00 nhặt ở To-do → a06 ngồi làm → b01 chở sang Done → b08 về sidebar; c02 mascot phụ chở sub sang Done rồi nhập lại.
+
+**Kết quả trạng thái:**
+- Sau khi ngồi: `seats` có t6:l6, ghế sidebar `kb-away`, dòng "Đang làm AO-101".
+- Sau khi xong: ghế sidebar về "Rảnh"; mascot phụ của sub1 rời khỏi `kb_seats`.
+- Cả hai lần đều: 0 run, 0 busy, 0 hold, 0 clone, 0 flyer.
+- Hồi quy s11: 0 trips, 0 holds, 0 clones.
+
+**Hiệu năng** (Chrome headless, raster phần mềm):
+
+| Kịch bản | median | p95 |
+|---|---|---|
+| 16 mascot ngồi, cửa sổ 1280×1500 | 16,7 ms | 33,4 ms |
+| Cùng kịch bản, tắt hoạt cảnh ghế | 16,7 ms | 16,8 ms |
+
+- Không có khung dài (LoAF > 50 ms), nên luồng chính không bị chặn.
+- Phần tốn là raster SVG. Từng nhóm hoạt cảnh tắt riêng đều không đổi kết quả, nên đây là tải cộng dồn.
+
+**Còn mở:**
+- Cần đo trên máy thật có GPU.
+- Nếu vẫn thiếu: chuyển chuyển động thân sang transform của phần tử `.kb-m` (được composite), tách đồ nghề ra một SVG nhỏ riêng.

@@ -182,3 +182,4 @@
 [2026-12-30] [Orches] DECISION: app desktop/ (Electron, khay hệ thống) dùng lại editor/index.html qua preload window.orca; worker gọi thẳng socket runtime Orca (orca-runtime.json) thay CLI, CLI chỉ dự phòng.
 [2026-12-30] [Orches] DECISION: live.tasks thêm optional 'from' cho thẻ sub (thẻ yêu cầu gốc). Tách song song = các sub cùng from + cùng created (cùng lượt quét).
 [15:07] [Kanban] DECISION: split burst dùng `from` + created ≤4 s; sub thẻ bị ẩn tới lúc đứt; nhóm/huy hiệu tính `from` như parentKey. Chi tiết kanban.md › Vòng 1.2.
+[16:00] [Kanban] DECISION: mascot ngồi trên thẻ doing đầu tiên của nó (kb_mid: subagent có mascot phụ riêng); hàng đợi trip theo mascot; ngưỡng snap 16. Chi tiết kanban.md › Vòng 1.3.
