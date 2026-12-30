@@ -41,6 +41,7 @@ export function splitRequest(text) {
 }
 const firstSentence = (s) => s.split(/(?<=[.!?:])\s|\n/)[0]
 
+const TODO_MS = 4000, DOING_MS = 3000
 const nextKey = (tasks) => { let n = 0; for (const t of tasks) n = Math.max(n, +t.key?.slice(3) || 0); return () => `AO-${++n}` }
 
 /** prevTasks + this snapshot → new task list (or prevTasks itself when nothing changed).
@@ -89,14 +90,19 @@ export function buildTasks(prevTasks, agents, prompts = {}, queues = {}, now = D
     // queued requests → to-do; once out of the queue they are either the current prompt (doing) or absorbed (doing too)
     const queued = (queues[a.id] ?? []).map((q) => ({ q, src: hash(q) }))
     const outcome = a.outcome === 'cancellation' ? 'cancel' : 'ok'
+    // Every request queues in To-do for TODO_MS and works in In-progress for DOING_MS at least, even when the CLI
+    // already answered: the board shows each step (the editor animates every move) instead of skipping columns.
     for (const t of open(a.id)) {
-      if (t.status === 'todo') { if (!queued.some((x) => x.src === t.src)) move(t, busy ? 'doing' : 'done', busy ? null : 'ok') } // dequeued or absorbed mid-turn
-      else if (!busy) move(t, 'done', outcome)
+      if (t.status === 'todo') { if (!queued.some((x) => x.src === t.src) && now - t.created >= TODO_MS) move(t, 'doing') } // picked up
+      else if (now - t.started < DOING_MS) continue
+      else if (!busy) move(t, 'done', t.src === src ? outcome : 'ok')
       else if (t.src !== src && (a.since ?? 0) > t.started) move(t, 'done', 'ok') // a newer turn started: agent moved on
     }
-    if (busy && src && !tasks.some((t) => t.agent === a.id && t.src === src && t.created >= (a.since ?? 0) - 5000)) {
+    // a new current prompt: seen while working, or just finished between two polls (not an old one at first load)
+    const fresh = busy || (a.state === 'done' && a.since && now - a.since < 30000)
+    if (fresh && src && !tasks.some((t) => t.agent === a.id && t.src === src && (t.status !== 'done' || t.created >= (a.since ?? 0) - 5000 || t.finished >= (a.since ?? 0) - 5000))) {
       // ponytail: same prompt sent twice before the first finished counts once; since separates later repeats
-      if (!tasks.some((t) => t.agent === a.id && t.src === src && t.status !== 'done')) add(a, full, 'doing', src)
+      add(a, full, 'todo', src)
     }
     for (const { q, src: s } of queued) if (s !== src && !tasks.some((t) => t.agent === a.id && t.src === s && t.status !== 'done')) add(a, q, 'todo', s)
   }
