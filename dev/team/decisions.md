@@ -186,3 +186,4 @@
 [2026-12-30] [Orches] DECISION: vòng 1.6 — status thêm 'review' (doing ⇄ review), thẻ check (checklist TodoWrite), trường moved. Kanban agent: cột thứ 4 + tương tác phụ + tua lịch sử.
 [2026-12-30] [Orches] DECISION: vòng 1.7 (sau 1.6) gộp mascot 2D phẳng mới + hoạt cảnh làm việc phong phú — L0 ở cuối dev/KANBAN.md.
 [17:28] [Kanban] DECISION: vòng 1.6 — config.ui.liveliness ('off'|'medium'|'high', mặc định medium); ghế = thẻ doing/review đổi cột gần nhất; tua lại chỉ đọc live, live tới trong lúc tua áp dụng khi thoát. Chi tiết kanban.md › Vòng 1.6.
+[18:10] [Kanban] DECISION: vòng 1.7 — mascot 2D phẳng (kb_FAM, view 0/1), ghế = cảnh CSS sinh từ nhịp (kb_scCompile), không đổi hợp đồng/config. Chi tiết kanban.md › Vòng 1.7.

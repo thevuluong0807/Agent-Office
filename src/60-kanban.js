@@ -76,52 +76,186 @@ const kb_statusIco = (st, cancel) => st === 'done'
     : '<svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".55"/></svg>'
 const kb_prioIco = (p) => { const n = kb_PRIO[p]?.[1] ?? 2; return `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${[0, 1, 2].map((i) => `<rect x="${1 + i * 4.4}" y="${9 - i * 3.2}" width="3" height="${4 + i * 3.2}" rx="1" fill="currentColor" opacity="${i < n ? 1 : 0.25}"/>`).join('')}</svg>` }
 
-// ---------- mascot identity: deterministic from the id hash; glossy solid blobs (original designs, inline SVG) ----------
-const kb_SHAPES = { // feet at (0,0); top = head top (cap band), ey = eye line, w = half width
-  ghost: { d: 'M-20 -2L-20 -26C-20 -40 -11 -48 0 -48C11 -48 20 -40 20 -26L20 -2Q16 2.2 12 -1.4Q8 2.2 4 -1.4Q0 2.2 -4 -1.4Q-8 2.2 -12 -1.4Q-16 2.2 -20 -2Z', top: -48, ey: -27, w: 20 },
-  cat: { d: 'M-19 -4C-21.5 -18 -20 -31 -16 -37.5L-15.5 -46Q-15 -48.5 -12.8 -47L-6.5 -41.6C-2.2 -42.6 2.2 -42.6 6.5 -41.6L12.8 -47Q15 -48.5 15.5 -46L16 -37.5C20 -31 21.5 -18 19 -4C17 0.6 -17 0.6 -19 -4Z', top: -43, ey: -24, w: 20 },
-  bun: { d: 'M-19 -4C-21.5 -19 -18 -32 -11 -37.5C-14 -45 -6.5 -49.5 -3.2 -42.8C-1 -43.4 1 -43.4 3.2 -42.8C6.5 -49.5 14 -45 11 -37.5C18 -32 21.5 -19 19 -4C17 0.6 -17 0.6 -19 -4Z', top: -42, ey: -23, w: 20 },
-  drop: { d: 'M0 -50C6 -40 21 -29 21 -15C21 -5 12.5 0 0 0C-12.5 0 -21 -5 -21 -15C-21 -29 -6 -40 0 -50Z', top: -37, ey: -17, w: 21 },
-  mochi: { d: 'M-23 -4.5C-24.5 -22 -13.5 -37 0 -37C13.5 -37 24.5 -22 23 -4.5C22.6 -0.6 16 0 0 0C-16 0 -22.6 -0.6 -23 -4.5Z', top: -37, ey: -18, w: 23 },
-  bean: { d: 'M0 -46C13.5 -46 21 -34 21 -19.5C21 -5.5 13.5 0 0 0C-13.5 0 -21 -5.5 -21 -19.5C-21 -34 -13.5 -46 0 -46Z', top: -46, ey: -24, w: 21 },
+// ---------- mascot identity (vòng 1.7): flat 2D stickers — bold outline, solid fills, at most one flat shadow tone ----------
+// viewBox -32 -60 64 66, feet at (0,0). Views: 0 = front (sidebar, minis), 1 = 2/3 view facing LEFT (seats, flyers; a flyer mirrors when it travels right).
+// Layers: body (outline + fill + tone + under-accessories) · face (ONE expression) · over (glasses, hats, headphones…). A seat stacks one static face SVG
+// per expression it needs and swaps them with CSS opacity; nothing inside an SVG is ever animated.
+// Family geometry: d = body paths (one union outline), back = outlined parts behind the body, deco = inner details, top/hw/hx = head top, half width, centre x;
+// ey = eye line, fx = face centre x, w = half body width, ink = face colour, ears = silhouette ears (hats that fit between them only).
+const kb_FAM = {
+  ghost: (v) => ({ d: [v ? 'M-18 -4L-19 -27C-19 -41 -10 -48 0 -48C11 -48 19 -40 19 -26L20 -9Q24 -3 29 -4Q26 1 18 0Q14 2 10 -1Q6 2 2 -1Q-3 2 -7 -1Q-11 2 -14 -1Q-17 1 -18 -4Z'
+    : 'M-19 -3L-19 -27C-19 -41 -10 -48 0 -48C10 -48 19 -41 19 -27L19 -3Q15 1 11 -2Q7 1 3 -2Q-1 1 -5 -2Q-9 1 -13 -2Q-16 1 -19 -3Z'], top: -48, hw: 14, ey: -29, w: 19 }),
+  bug: (v) => ({ // pixel beetle: stepped dome shell, seam, spots, stubby legs, pixel antennae (original design)
+    d: ['M-12 -40H12V-36H16V-32H20V-8H16V-4H-16V-8H-20V-32H-16V-36H-12Z'],
+    back: (v ? [[-17, -5], [-8, -4], [5, -5], [13, -4]] : [[-15, -5], [-6, -5], [2, -5], [11, -5]]).map(([x, y]) => `M${x} ${y}h4v${-y}h-4Z`),
+    lines: v ? ['M-10 -40V-45H-14V-49', 'M0 -40V-46H-3V-50'] : ['M-6 -40V-45H-10V-49', 'M6 -40V-45H10V-49'],
+    tone: 'M12 -70H40V10H12ZM-40 -8H40V10H-40Z', deco: (c, ol) => `<path d="M${v ? 6 : 0} -40V-4" stroke="${ol}" stroke-width="1.6"/><rect x="${v ? 9 : 6}" y="-20" width="4" height="4" fill="${shade(c, 0.78)}"/><rect x="${v ? -16 : -12}" y="-14" width="4" height="4" fill="${shade(c, 0.78)}"/>`,
+    top: -40, hw: 13, ey: -25, w: 20, px: 1 }),
+  robot: (v) => ({
+    d: [v ? 'M-19 -38Q-19 -44 -13 -44H11Q17 -44 17 -38V-10Q17 -4 11 -4H-13Q-19 -4 -19 -10Z' : 'M-18 -38Q-18 -44 -12 -44H12Q18 -44 18 -38V-10Q18 -4 12 -4H-12Q-18 -4 -18 -10Z',
+      v ? 'M-12 -5h6v5h-6ZM4 -5h6v5h-6Z' : 'M-12 -5h7v5h-7ZM5 -5h7v5h-7Z'],
+    back: v ? ['M15 -42L22 -39V-9L15 -6Z'] : ['M-21 -30h4v9h-4ZM17 -30h4v9h-4Z'],
+    tone: 'M12 -70H40V10H12Z', deco: (c) => `<rect x="${v ? -18 : -13}" y="-38" width="${v ? 24 : 26}" height="20" rx="5" fill="#232836"/>`,
+    top: -44, hw: 15, ey: -28, w: 18, fx: -6, hx: -1, ink: '#9ff3ff' }),
+  blob: (v) => ({ d: [v ? 'M-24 -5C-25 -23 -14 -37 -1 -37C13 -37 23 -23 22 -5C21.6 -0.6 16 0 0 0C-17 0 -23.6 -0.6 -24 -5Z'
+    : 'M-23 -4.5C-24.5 -22 -13.5 -37 0 -37C13.5 -37 24.5 -22 23 -4.5C22.6 -0.6 16 0 0 0C-16 0 -22.6 -0.6 -23 -4.5Z'], top: -37, hw: 15, ey: -20, w: 23, fx: -6 }),
+  cat: (v) => ({ d: [v ? 'M-19 -4C-21.5 -18 -20 -31 -16.5 -37.5L-17 -45.5Q-16.5 -48 -14.5 -46.5L-9 -41.8C-4 -43 1 -43 5 -41.8L12 -47Q14.5 -48.5 15 -46L15.5 -37.5C20 -31 21.5 -18 19 -4C17 0.6 -17 0.6 -19 -4Z'
+    : 'M-19 -4C-21.5 -18 -20 -31 -16 -37.5L-15.5 -46Q-15 -48.5 -12.8 -47L-6.5 -41.6C-2.2 -42.6 2.2 -42.6 6.5 -41.6L12.8 -47Q15 -48.5 15.5 -46L16 -37.5C20 -31 21.5 -18 19 -4C17 0.6 -17 0.6 -19 -4Z'],
+    back: [v ? 'M15 -6C26 -6 31 -14 28 -24C27 -28 23 -27 24 -23C26 -16 23 -11 15 -11Z' : 'M15 -5C24 -5 27 -11 25 -18C24 -21 21 -20 22 -17C23 -12 20 -9 15 -9Z'],
+    deco: (c) => `<path d="${v ? 'M-14 -42.5l-.4 -3 3.4 2.6ZM10.5 -42.4l2.6 -2.8 .5 3.6Z' : 'M-12.6 -42.6l-.2 -3 3.2 2.4ZM12.6 -42.6l.2 -3 -3.2 2.4Z'}" fill="#ff9fb6"/>`, top: -42, hw: 11, ey: -25, w: 20, ears: 1 }),
+  cloud: (v) => ({ d: [v ? 'M-17 0C-25 0 -27 -10 -21 -14C-25 -23 -17 -30 -10 -27C-7 -37 6 -40 11 -32C18 -36 27 -29 23 -20C30 -16 28 -1 20 0Z'
+    : 'M-18 0C-26 0 -28 -10 -22 -14C-27 -22 -20 -31 -12 -28C-10 -38 4 -42 10 -33C17 -37 26 -30 22 -21C29 -18 27 -1 19 0Z'], top: -38, hw: 12, hx: -1, ey: -18, w: 24, fx: -7 }),
+  bean: (v) => ({ d: [v ? 'M-1 -46C13 -46 21 -35 21 -20C21 -6 13 0 1 0C-12 0 -19 -4 -19 -12C-19 -17 -16 -19 -17 -24C-18 -36 -12 -46 -1 -46Z'
+    : 'M0 -46C13.5 -46 21 -34 21 -19.5C21 -5.5 13.5 0 0 0C-13.5 0 -21 -5.5 -21 -19.5C-21 -34 -13.5 -46 0 -46Z'], top: -46, hw: 14, ey: -28, w: 21 }),
+  dino: (v) => ({ d: [v ? 'M-16 -3C-19 -12 -19 -20 -18 -25C-25 -26 -29 -30 -28 -35C-27 -42 -18 -45 -8 -45C6 -45 16 -38 18 -26C20 -16 19 -6 16 -3C12 1 -12 1 -16 -3Z'
+    : 'M-18 -3C-21 -16 -20 -30 -14 -38C-9 -45 9 -45 14 -38C20 -30 21 -16 18 -3C14 1 -14 1 -18 -3Z'],
+    back: v ? ['M14 -13C22 -13 28 -8 31 -1C25 -2 19 -3 14 -4Z', 'M2 -44L7 -50L9 -43Z', 'M9 -41L16 -45L15 -37Z', 'M14 -35L21 -36L17 -29Z']
+      : ['M14 -9C20 -9 24 -6 26 -1C22 -2 18 -3 14 -4Z', 'M-8 -42L-6 -49L-2 -43Z', 'M-3 -43L0 -51L3 -43Z', 'M2 -43L6 -49L8 -42Z'],
+    backFill: 'tone', deco: () => (v ? '<path d="M-27 -36.5h1.6M-24.5 -37.5h1.4" stroke="#2b2238" stroke-width="1.5" stroke-linecap="round"/>' : ''),
+    top: -44, hw: 13, hx: v ? -6 : 0, ey: v ? -34 : -28, w: 19, fx: -14 }),
+  bunny: (v) => ({ d: [v ? 'M-19 -4C-21.5 -19 -18 -32 -11 -37.5C-12 -51 -2 -57 -1.4 -43C0.6 -43.4 2.4 -43.4 4.4 -42.4C9 -55 18 -50 12 -37C18 -32 21.5 -19 19 -4C17 0.6 -17 0.6 -19 -4Z'
+    : 'M-19 -4C-21.5 -19 -18 -32 -11 -37.5C-14 -50 -6 -57 -3.4 -42.8C-1 -43.4 1 -43.4 3.4 -42.8C6 -57 14 -50 11 -37.5C18 -32 21.5 -19 19 -4C17 0.6 -17 0.6 -19 -4Z'],
+    deco: () => `<path d="${v ? 'M-8.6 -40C-9 -48 -5 -51 -4 -43ZM6 -41C9 -50 13 -48 10.4 -39Z' : 'M-9 -39.5C-11 -48 -7 -51 -5.6 -42.4ZM9 -39.5C11 -48 7 -51 5.6 -42.4Z'}" fill="#ff9fb6"/>`, top: -40, hw: 11, ey: -24, w: 20, ears: 1 }),
 }
-const kb_SHAPE_KEYS = Object.keys(kb_SHAPES)
-for (const [k, ht] of [['ghost', -48], ['mochi', -37], ['bean', -46]]) kb_SHAPES[k].ht = ht // head top for silhouette features (cat/bun have ears, drop has its tip)
-const kb_FEATS = ['tuft', 'antenna', 'horn', 'ears']
-/** Silhouette feature as separate closed paths (drawn in the same union as the body: one solid piece). x is shifted for the 3/4 view. */
-function kb_feat(L, S) {
-  const T = S.ht, x = 2.5
-  if (L.feat === 'tuft') return [`M${x - 4} ${T + 2.5}Q${x - 3.5} ${T - 6} ${x + 1} ${T - 9}Q${x} ${T - 4} ${x + 5} ${T - 6.5}Q${x + 3.5} ${T - 1} ${x + 5.5} ${T + 2.5}Z`]
-  if (L.feat === 'antenna') return [`M${x - 0.9} ${T + 3}L${x - 0.5} ${T - 7}L${x + 0.5} ${T - 7}L${x + 0.9} ${T + 3}Z`, `M${x - 3} ${T - 9.2}a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z`]
-  if (L.feat === 'horn') return [`M${x - 4} ${T + 3}L${x + 0.6} ${T - 10}L${x + 4.6} ${T + 3}Z`]
-  if (L.feat === 'ears') { const ex = S.w * 0.58; return [`M${-ex + x - 5} ${T + 6}a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z`, `M${ex + x - 5} ${T + 6}a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z`] }
-  return []
+const kb_FAM_KEYS = Object.keys(kb_FAM), kb_famC = new Map()
+function kb_fam(shape, v) {
+  const k = shape + v
+  let F = kb_famC.get(k)
+  if (!F) { F = (kb_FAM[shape] ?? kb_FAM.blob)(v); F.v = v; F.fx = v ? F.fx ?? -5 : 0; F.hx = v ? F.hx ?? -2 : 0; F.ink ??= '#2b2238'; kb_famC.set(k, F) }
+  return F
 }
-const kb_ACCS = [['sunglasses', 'ngầu, ít nói'], ['glasses', 'mê đọc tài liệu'], ['cap', 'luôn sẵn sàng'], ['beanie', 'ngủ gật vẫn đúng hạn'], ['none', 'vui vẻ, hay cười']]
-const kb_EYES = ['happy', 'round', 'dot']
-const kb_PERS = [{ t: 'Nhanh nhảu', sp: 1.2, hop: 1.1 }, { t: 'Cẩn thận', sp: 0.9, hop: 0.85 }, { t: 'Tỉ mỉ', sp: 0.95, hop: 0.9 },
-  { t: 'Lạc quan', sp: 1.05, hop: 1.25 }, { t: 'Điềm tĩnh', sp: 0.92, hop: 0.9 }, { t: 'Tò mò', sp: 1.05, hop: 1.05 },
-  { t: 'Chăm chỉ', sp: 1, hop: 1 }, { t: 'Hăng hái', sp: 1.15, hop: 1.15 }]
+const kb_HEADS = ['none', 'beanie', 'cap', 'headband', 'bow', 'nightcap', 'headphones', 'antenna', 'horns', 'nightcap', 'headphones']
+const kb_EARHEADS = ['none', 'headband', 'bow', 'nightcap', 'headphones', 'headphones', 'nightcap']
+const kb_FACES = ['none', 'sunglasses', 'glasses', 'moustache', 'beard', 'freckles', 'none', 'glasses']
+const kb_EXTRAS = ['none', 'none', 'earrings', 'scarf', 'none']
+const kb_EYES = ['round', 'dot', 'bean']
+const kb_PERS = [{ t: 'Nhanh nhảu', sp: 1.2, hop: 1.1, ws: 'hasty' }, { t: 'Cẩn thận', sp: 0.9, hop: 0.85, ws: 'meti' }, { t: 'Tỉ mỉ', sp: 0.95, hop: 0.9, ws: 'meti' },
+  { t: 'Lạc quan', sp: 1.05, hop: 1.25, ws: 'chill' }, { t: 'Điềm tĩnh', sp: 0.92, hop: 0.9, ws: 'chill' }, { t: 'Hay lo', sp: 1.05, hop: 1.05, ws: 'anx' },
+  { t: 'Cầu toàn', sp: 1, hop: 1, ws: 'anx' }, { t: 'Hăng hái', sp: 1.15, hop: 1.15, ws: 'hasty' }]
+const kb_WS = { hasty: 'làm nhanh, hay vội', meti: 'soi kỹ từng dòng', chill: 'thong thả, mê cà phê', anx: 'hay lo, canh đồng hồ' }
 const kb_NAMES = ['Bông', 'Mochi', 'Bơ', 'Sương', 'Mít', 'Kẹo', 'Tofu', 'Pip', 'Nimbus', 'Miso', 'Gạo', 'Mây', 'Đậu', 'Pudding',
   'Bánh Bao', 'Kiwi', 'Momo', 'Lulu', 'Bắp', 'Coco', 'Nấm', 'Tép', 'Boba', 'Su Su', 'Mầm', 'Quýt', 'Bi', 'Noo']
 const kb_COLORS = ['#5fd3a8', '#ff8fb1', '#8fb8ff', '#ffb85c', '#b79cff', '#ffd166', '#6ed6e8', '#ff7a6b', '#9be37a', '#e9e4ff', '#d2a57c', '#7f8cff']
-const kb_ACC_COL = ['#2f3446', '#ff6b6b', '#4a7cff', '#f5a04a', '#7a5cff', '#2bb39a']
+const kb_ACC_COL = ['#56608a', '#ff5a5f', '#3d7bff', '#f59a3a', '#7a5cff', '#22b39a', '#ff6fb5']
 function kb_mix(s) { let h = ds_hash(s); h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return (h ^ (h >>> 16)) >>> 0 } // FNV + murmur fmix32
 function kb_look(id) {
   let L = kb_looks.get(id)
   if (L) return L
-  const h = kb_mix('acc·' + id), h2 = kb_mix('kb·' + id), hs = kb_mix('shape·' + id), acc = kb_ACCS[h % kb_ACCS.length]
+  const h = kb_mix('acc·' + id), h2 = kb_mix('kb·' + id), hs = kb_mix('shape·' + id)
   let n = (h2 >>> 9) % kb_NAMES.length
   const used = new Set(kb_names.values())
   for (let i = 0; i < kb_NAMES.length && used.has(kb_NAMES[n]); i++) n = (n + 1) % kb_NAMES.length
   kb_names.set(id, kb_NAMES[n])
-  const shape = kb_SHAPE_KEYS[hs % kb_SHAPE_KEYS.length]
-  L = { shape, feat: kb_SHAPES[shape].ht ? kb_FEATS[(hs >>> 11) % kb_FEATS.length] : 'none', acc: acc[0], flavor: acc[1], eyes: kb_EYES[(hs >>> 7) % kb_EYES.length],
-    color: kb_COLORS[h2 % kb_COLORS.length], accCol: kb_ACC_COL[(h >>> 6) % kb_ACC_COL.length], pers: kb_PERS[(h2 >>> 5) % kb_PERS.length], name: kb_NAMES[n] }
+  const shape = kb_FAM_KEYS[hs % kb_FAM_KEYS.length], F = kb_fam(shape, 0), heads = F.ears ? kb_EARHEADS : kb_HEADS, pers = kb_PERS[(h2 >>> 5) % kb_PERS.length]
+  let face = kb_FACES[(h >>> 3) % kb_FACES.length]
+  if (shape === 'robot' && (face === 'moustache' || face === 'beard')) face = 'none'
+  L = { shape, head: heads[h % heads.length], face, extra: kb_EXTRAS[(h >>> 13) % kb_EXTRAS.length], eyes: kb_EYES[(hs >>> 7) % kb_EYES.length],
+    color: kb_COLORS[h2 % kb_COLORS.length], accCol: kb_ACC_COL[(h >>> 6) % kb_ACC_COL.length], acc2: kb_ACC_COL[(h >>> 17) % kb_ACC_COL.length], pers, flavor: kb_WS[pers.ws], name: kb_NAMES[n] }
+  if (L.acc2 === L.accCol) L.acc2 = kb_ACC_COL[(kb_ACC_COL.indexOf(L.accCol) + 3) % kb_ACC_COL.length]
   kb_looks.set(id, L)
   return L
 }
-const kb_INK = '#262233'
+const kb_INK = '#2b2238', kb_OW = 3.4 // outline: stroke drawn behind the fill, so 1.7 units show outside
+const kb_ol = (c) => mix(c, '#1d1726', 0.74)
+/** Eye centres and sizes: front = symmetric; 2/3 left = face shifted left, far (left) eye smaller. */
+function kb_eyeP(F) { const v = F.v, fx = F.fx; return v ? { lx: fx - 5, rx: fx + 5.5, ls: 0.8, rs: 1, ey: F.ey, mx: fx - 0.4, my: F.ey + 6.8 } : { lx: -6.5, rx: 6.5, ls: 1, rs: 1, ey: F.ey, mx: 0, my: F.ey + 6.8 } }
+/** One expression's face (eyes, brows, mouth, blush). expr: calm focus happy surprised confused worried sleepy celebrate wink blink think oops. */
+const kb_face = (L, F, expr) => kb_face2(L, F, expr).join('')
+/** [eyes + brows + blush, mouth] */
+function kb_face2(L, F, expr) {
+  const P = kb_eyeP(F), ink = F.ink, ey = P.ey, px = F.px, st = `stroke="${ink}" stroke-linecap="round" stroke-linejoin="round"`
+  const R = { round: [2.8, 3.8], dot: [2.1, 2.7], bean: [1.9, 3.5] }[L.eyes] ?? [2.6, 3.4], glass = L.face === 'glasses' || L.face === 'sunglasses'
+  const eye = (x, s, k = 1, dy = 0) => px ? `<rect x="${(x - 2 * s * k).toFixed(2)}" y="${(ey - 2.6 * s * k + dy).toFixed(2)}" width="${(4 * s * k).toFixed(2)}" height="${(5.2 * s * k).toFixed(2)}" fill="${ink}"/><rect x="${(x - 0.2 * s).toFixed(2)}" y="${(ey - 2.2 * s + dy).toFixed(2)}" width="${(1.4 * s).toFixed(2)}" height="${(1.4 * s).toFixed(2)}" fill="#fff"/>`
+    : `<ellipse cx="${x}" cy="${ey + dy}" rx="${(R[0] * s * k).toFixed(2)}" ry="${(R[1] * s * k).toFixed(2)}" fill="${ink}"/><circle cx="${(x + R[0] * s * 0.3).toFixed(2)}" cy="${(ey - R[1] * s * 0.38 + dy).toFixed(2)}" r="${(0.95 * s * k).toFixed(2)}" fill="#fff"/>`
+  const arc = (x, s, up = 1) => `<path d="M${(x - 2.8 * s).toFixed(2)} ${ey + up}Q${x} ${ey - 3.4 * up} ${(x + 2.8 * s).toFixed(2)} ${ey + up}" ${st} stroke-width="2.1" fill="none"/>`
+  const line = (x, s, dy = 0, droop = 0.6) => `<path d="M${(x - 2.8 * s).toFixed(2)} ${ey + dy}Q${x} ${ey + dy + droop} ${(x + 2.8 * s).toFixed(2)} ${ey + dy}" ${st} stroke-width="1.9" fill="none"/>`
+  const half = (x, s) => `<path d="M${(x - R[0] * s * 1.05).toFixed(2)} ${ey - 0.6}A${(R[0] * s * 1.05).toFixed(2)} ${(R[1] * s * 0.82).toFixed(2)} 0 0 0 ${(x + R[0] * s * 1.05).toFixed(2)} ${ey - 0.6}Z" fill="${ink}"/>`
+  const by = ey - (glass ? 8.6 : 7), b = (x1, y1, x2, y2) => `<path d="M${x1.toFixed(2)} ${y1.toFixed(2)}L${x2.toFixed(2)} ${y2.toFixed(2)}" ${st} stroke-width="1.8" fill="none"/>`
+  const { lx, rx, ls, rs, mx, my } = P, M = (d, fill = 'none') => `<path d="${d}" ${st} stroke-width="1.7" fill="${fill}"/>`
+  const blush = ink === kb_INK ? `<ellipse cx="${(lx - 3.6 * ls).toFixed(2)}" cy="${ey + 4.6}" rx="${(2.4 * ls).toFixed(2)}" ry="1.5" fill="#ff7f9f" opacity=".55"/><ellipse cx="${rx + 4}" cy="${ey + 4.6}" rx="2.6" ry="1.6" fill="#ff7f9f" opacity=".55"/>` : ''
+  const smile = M(`M${mx - 2.6} ${my - 0.6}Q${mx} ${my + 2.2} ${mx + 2.6} ${my - 0.6}`), open = M(`M${mx - 3.4} ${my - 1.2}Q${mx} ${my + 4.4} ${mx + 3.4} ${my - 1.2}Z`, '#7a2a3c')
+  switch (expr) {
+    case 'focus': return [half(lx, ls) + half(rx, rs) + b(lx - 3 * ls, by - 0.6, lx + 2.4 * ls, by + 1.1) + b(rx - 2.4, by + 1.1, rx + 3.2, by - 0.6), M(`M${mx - 1.8} ${my + 0.3}L${mx + 2} ${my - 0.2}`)]
+    case 'happy': return [arc(lx, ls) + arc(rx, rs) + blush, open]
+    case 'surprised': return [eye(lx, ls, 1.22) + eye(rx, rs, 1.22) + b(lx - 2.8 * ls, by - 2.4, lx + 2.4 * ls, by - 3) + b(rx - 2.4, by - 3, rx + 3, by - 2.4), `<ellipse cx="${mx}" cy="${my + 0.8}" rx="2" ry="2.6" fill="${ink}"/>`]
+    case 'confused': return [eye(lx, ls) + line(rx, rs, 0, -0.2) + b(lx - 2.8 * ls, by - 1.6, lx + 2.4 * ls, by - 2.6) + b(rx - 2.4, by + 0.6, rx + 3, by + 0.2), M(`M${mx - 2.8} ${my + 0.4}Q${mx - 1.4} ${my - 1} ${mx} ${my + 0.3}T${mx + 2.8} ${my}`)]
+    case 'worried': return [eye(lx, ls) + eye(rx, rs) + b(lx - 3 * ls, by + 0.6, lx + 2.4 * ls, by - 1.6) + b(rx - 2.4, by - 1.6, rx + 3.2, by + 0.6), M(`M${mx - 2.8} ${my + 0.8}Q${mx - 1.4} ${my - 0.8} ${mx} ${my + 0.4}T${mx + 2.8} ${my + 0.2}`)]
+    case 'sleepy': return [line(lx, ls, 0.6, 1.4) + line(rx, rs, 0.6, 1.4) + b(lx - 2.8 * ls, by + 1, lx + 2.4 * ls, by + 1.4) + b(rx - 2.4, by + 1.4, rx + 3, by + 1), `<ellipse cx="${mx}" cy="${my + 0.6}" rx="1.4" ry="1.7" fill="${ink}"/>`]
+    case 'celebrate': return [M(`M${lx - 2.4 * ls} ${ey - 2.2}L${lx + 1.8 * ls} ${ey}L${lx - 2.4 * ls} ${ey + 2.2}`) + M(`M${rx + 2.6} ${ey - 2.4}L${rx - 2} ${ey}L${rx + 2.6} ${ey + 2.4}`) + blush, M(`M${mx - 4} ${my - 1.6}Q${mx} ${my + 5.4} ${mx + 4} ${my - 1.6}Z`, '#7a2a3c') + `<path d="M${mx - 1.8} ${my + 2}q1.8 1.6 3.6 0" fill="#ff8fa3"/>`]
+    case 'wink': return [arc(lx, ls) + eye(rx, rs) + b(rx - 2.4, by - 0.8, rx + 3, by - 1.2) + blush, open]
+    case 'blink': return [line(lx, ls, 0.4) + line(rx, rs, 0.4), smile]
+    case 'think': return [eye(lx, ls, 0.92, -1.3) + eye(rx, rs, 0.92, -1.3) + b(rx - 2.4, by - 2, rx + 3, by - 2.8) + b(lx - 2.8 * ls, by - 0.6, lx + 2.4 * ls, by - 0.4), M(`M${mx + 0.6} ${my + 0.2}h3`)]
+    case 'oops': return [eye(lx, ls, 1.12) + eye(rx, rs, 1.12) + b(lx - 2.8 * ls, by - 2, lx + 2.4 * ls, by - 1) + b(rx - 2.4, by - 1, rx + 3, by - 2), `<rect x="${mx - 3.2}" y="${my - 1.4}" width="6.4" height="3.6" rx="1.4" fill="#fff" stroke="${ink}" stroke-width="1.5"/><path d="M${mx - 3} ${my + 0.4}h6" stroke="${ink}" stroke-width="1"/>`]
+    default: return [eye(lx, ls) + eye(rx, rs) + blush, smile] // calm
+  }
+}
+/** Accessories painted under the face: beard, scarf band, freckles (clipped to the body), moustache, earrings, scarf tail. */
+function kb_under(L, F, ol, clip) {
+  const P = kb_eyeP(F), { lx, rx, mx, my, ey } = P, sw = `stroke="${ol}" stroke-width="${kb_OW}" paint-order="stroke" stroke-linejoin="round"`
+  let inC = '', out = ''
+  if (L.face === 'freckles') inC += [[lx - 2.6, ey + 4.2], [lx - 0.4, ey + 5.6], [lx - 3.4, ey + 6.4], [rx + 2.6, ey + 4.2], [rx + 0.6, ey + 5.6], [rx + 3.6, ey + 6.4]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r=".85" fill="${shade(L.color, 0.62)}"/>`).join('')
+  if (L.face === 'beard') inC += `<path d="M${mx - 10} ${my - 2}Q${mx - 11} ${my + 11} ${mx} ${my + 12}Q${mx + 11} ${my + 11} ${mx + 10} ${my - 2}Q${mx + 6} ${my + 4.6} ${mx} ${my + 4.4}Q${mx - 6} ${my + 4.6} ${mx - 10} ${my - 2}Z" fill="#6b4632"/>`
+  if (L.extra === 'scarf') { const y = Math.min(-5, ey + 12.5); inC += `<rect x="-40" y="${y}" width="80" height="5" fill="${L.acc2}"/><path d="M-40 ${y}H40M-40 ${y + 5}H40" stroke="${ol}" stroke-width="1.4"/>`; out += `<path d="M${F.v ? 9 : 6} ${y + 3}l5 9l-4 2l-4 -9Z" fill="${L.acc2}" ${sw}/>` }
+  if (L.face === 'moustache') out += `<path d="M${mx} ${my - 2}C${mx - 2} ${my - 3.6} ${mx - 6} ${my - 3} ${mx - 7} ${my - 0.4}C${mx - 5} ${my - 1.4} ${mx - 2} ${my - 0.6} ${mx} ${my - 1}C${mx + 2} ${my - 0.6} ${mx + 5} ${my - 1.4} ${mx + 7} ${my - 0.4}C${mx + 6} ${my - 3} ${mx + 2} ${my - 3.6} ${mx} ${my - 2}Z" fill="#5a3a2a"/>`
+  if (L.extra === 'earrings') out += (F.v ? [F.w * 0.62] : [-F.w + 1.5, F.w - 1.5]).map((x) => `<circle cx="${x}" cy="${ey + 4}" r="2.1" fill="none" stroke="#f2c14e" stroke-width="1.5"/>`).join('')
+  return (inC ? `<g clip-path="url(#${clip})">${inC}</g>` : '') + out
+}
+/** Accessories painted over the face: glasses, hats, headphones, antenna, horns, bow. */
+function kb_over(L, F, ol) {
+  const P = kb_eyeP(F), { lx, rx, ls, ey } = P, v = F.v, t = F.top, hw = F.hw, hx = F.hx, ac = L.accCol, sw = `stroke="${ol}" stroke-width="${kb_OW}" paint-order="stroke" stroke-linejoin="round"`
+  let s = ''
+  if (L.face === 'sunglasses') s += `<path d="M${lx - 4.8 * ls} ${ey - 3.4}H${rx + 5.2}${v ? `M${rx + 5} ${ey - 3}L${F.w * 0.66} ${ey - 4}` : ''}" stroke="${ol}" stroke-width="1.6" stroke-linecap="round"/>` +
+    `<path d="M${lx - 4.6 * ls} ${ey - 3.6}h${9.2 * ls}l-1 ${5.4 * ls}q-.6 1.4 -2.4 1.4h-2.6q-2 0 -2.4 -1.6z" fill="#1f1a2b"/><path d="M${rx - 5} ${ey - 3.6}h10l-1 6q-.6 1.6 -2.6 1.6h-3q-2.2 0 -2.6 -1.8z" fill="#1f1a2b"/><path d="M${rx - 3} ${ey - 2}h2.4" stroke="#fff" stroke-width="1.1" stroke-linecap="round"/>`
+  else if (L.face === 'glasses') s += `<g fill="none" stroke="${ol}" stroke-width="1.5"><rect x="${lx - 4.4 * ls}" y="${ey - 4.2}" width="${8.8 * ls}" height="8" rx="2.6"/><rect x="${rx - 4.6}" y="${ey - 4.4}" width="9.2" height="8.6" rx="2.8"/><path d="M${lx + 4.4 * ls} ${ey - 1}H${rx - 4.6}${v ? `M${rx + 4.6} ${ey - 1.4}L${F.w * 0.66} ${ey - 2.6}` : ''}"/></g>`
+  const H = L.head
+  if (H === 'beanie') s += `<path d="M${hx - hw - 2.5} ${t + 9}C${hx - hw - 2} ${t - 4} ${hx - 6} ${t - 7} ${hx} ${t - 7}C${hx + 6} ${t - 7} ${hx + hw + 2} ${t - 4} ${hx + hw + 2.5} ${t + 9}Z" fill="${ac}" ${sw}/>` +
+    `<rect x="${hx - hw - 3}" y="${t + 4.5}" width="${2 * hw + 6}" height="5.5" rx="2.6" fill="${shade(ac, 1.25)}" ${sw}/><circle cx="${hx + (v ? 1 : 0)}" cy="${t - 8}" r="2.6" fill="${shade(ac, 1.25)}" ${sw}/>`
+  else if (H === 'cap') s += `<path d="M${hx - hw - 1.5} ${t + 8}C${hx - hw - 1} ${t - 3} ${hx - 5} ${t - 5.5} ${hx + 1} ${t - 5.5}C${hx + 7} ${t - 5.5} ${hx + hw + 1.5} ${t - 2} ${hx + hw + 1.5} ${t + 8}Z" fill="${ac}" ${sw}/>` +
+    (v ? `<path d="M${hx - hw + 1} ${t + 6.5}L${hx - hw - 12} ${t + 8}Q${hx - hw - 13} ${t + 10.5} ${hx - hw - 10} ${t + 10.5}L${hx - hw + 3} ${t + 9.5}Z" fill="${shade(ac, 0.78)}" ${sw}/>`
+      : `<path d="M${hx - hw - 3} ${t + 7}Q${hx} ${t + 13.5} ${hx + hw + 3} ${t + 7}Q${hx} ${t + 10} ${hx - hw - 3} ${t + 7}Z" fill="${shade(ac, 0.78)}" ${sw}/>`) + `<circle cx="${hx + 1}" cy="${t - 5.5}" r="1.6" fill="${shade(ac, 0.78)}"/>`
+  else if (H === 'headband') s += `<path d="M${hx - hw - 1.5} ${t + 6}Q${hx} ${t + 2} ${hx + hw + 1.5} ${t + 6}V${t + 10}Q${hx} ${t + 6} ${hx - hw - 1.5} ${t + 10}Z" fill="${ac}" ${sw}/>` +
+    `<path d="M${hx - hw} ${t + 8}Q${hx} ${t + 4} ${hx + hw} ${t + 8}" stroke="#fff" stroke-width="1.2" fill="none" stroke-dasharray="2 2"/>` + (v ? `<path d="M${hx + hw} ${t + 7}l6 -3l-1 4l3 3l-6 -1Z" fill="${ac}" ${sw}/>` : '')
+  else if (H === 'bow') { const x = hx + hw * 0.55, y = t + 2; s += `<path d="M${x} ${y}L${x - 6} ${y - 4.5}L${x - 6} ${y + 4.5}ZM${x} ${y}L${x + 6} ${y - 4.5}L${x + 6} ${y + 4.5}Z" fill="${ac}" ${sw}/><circle cx="${x}" cy="${y}" r="2" fill="${shade(ac, 0.8)}" ${sw}/>` }
+  else if (H === 'nightcap') {
+    const b0 = hx - hw - 2, b1 = hx + hw + 2, tx = hx + hw + 11, ty = t + 10
+    s += `<path d="M${b0} ${t + 7}C${b0 + 1} ${t - 6} ${hx + 2} ${t - 13} ${hx + hw + 5} ${t - 8}C${tx + 1} ${t - 4} ${tx + 1} ${t + 2} ${tx} ${ty - 2}C${tx - 3} ${t + 1} ${hx + hw + 2} ${t - 2} ${hx + hw * 0.4} ${t + 1}L${b1} ${t + 7}Z" fill="${ac}" ${sw}/>` +
+      `<path d="M${hx - 2} ${t - 7}L${hx + 2} ${t + 2}M${hx + hw - 1} ${t - 7}L${hx + hw + 4} ${t + 1}" stroke="${shade(ac, 1.35)}" stroke-width="2.2" stroke-linecap="round"/>` +
+      `<rect x="${b0 - 1}" y="${t + 4}" width="${b1 - b0 + 2}" height="5.5" rx="2.7" fill="#f6f3ff" ${sw}/><circle cx="${tx}" cy="${ty}" r="3.6" fill="#f6f3ff" ${sw}/>`
+  } else if (H === 'headphones') {
+    const y = ey - 2, x0 = v ? hx - hw * 0.6 - 2 : hx - hw - 4, x1 = hx + hw + 4, band = `M${x0 + 1} ${y - 2}C${x0} ${t - 6} ${x1} ${t - 6} ${x1 - 1} ${y - 2}`
+    s += `<path d="${band}" stroke="${ol}" stroke-width="5.4" fill="none" stroke-linecap="round"/><path d="${band}" stroke="${shade(ac, 0.8)}" stroke-width="2.2" fill="none" stroke-linecap="round"/>` +
+      (v ? `<rect x="${x0 - 1}" y="${y - 4}" width="3.4" height="9" rx="1.6" fill="${ac}" ${sw}/><rect x="${F.w * 0.42}" y="${y - 6.5}" width="8" height="12" rx="3.4" fill="${ac}" ${sw}/><rect x="${F.w * 0.42 + 2.5}" y="${y - 3.5}" width="3" height="6" rx="1.4" fill="${shade(ac, 1.35)}"/>`
+        : `<rect x="${x0 - 2.5}" y="${y - 5.5}" width="6.5" height="11" rx="3" fill="${ac}" ${sw}/><rect x="${x1 - 4}" y="${y - 5.5}" width="6.5" height="11" rx="3" fill="${ac}" ${sw}/>`)
+  } else if (H === 'antenna') s += `<path d="M${hx} ${t + 2}L${hx + (v ? 3 : 1)} ${t - 8}" stroke="${ol}" stroke-width="3.6" stroke-linecap="round"/><path d="M${hx} ${t + 2}L${hx + (v ? 3 : 1)} ${t - 8}" stroke="${shade(L.color, 0.8)}" stroke-width="1.4" stroke-linecap="round"/><circle cx="${hx + (v ? 3 : 1)}" cy="${t - 10}" r="2.8" fill="${ac}" ${sw}/>`
+  else if (H === 'horns') s += (v ? [[hx - hw * 0.5, 0.8], [hx + hw * 0.55, 1.1]] : [[hx - hw * 0.62, 1], [hx + hw * 0.62, 1]]).map(([x, k]) => `<path d="M${x - 3 * k} ${t + 4}Q${x - 3 * k} ${t - 4 * k} ${x + (x > hx ? 3 : -3) * k} ${t - 7 * k}Q${x + 1 * k} ${t - 2 * k} ${x + 3 * k} ${t + 4}Z" fill="#f3e3c3" ${sw}/>`).join('')
+  return s
+}
+/** Static parts of the body SVG (back parts, union outline + fill, flat tone, details, under-accessories). */
+function kb_bodyArt(L, F, u) {
+  const c = L.color, ol = kb_ol(c), tone = shade(c, 0.8), all = F.d.map((d) => `<path d="${d}"/>`).join('')
+  const lines = (F.lines ?? []).map((d) => `<path d="${d}" fill="none" stroke="${ol}" stroke-width="5" stroke-linejoin="miter"/><path d="${d}" fill="none" stroke="${c}" stroke-width="1.8" stroke-linejoin="miter"/>`).join(''), back = lines + (F.back ?? []).map((d) => `<path d="${d}" fill="${F.backFill === 'tone' ? tone : d.includes('h4v') ? shade(c, 0.7) : c}" stroke="${ol}" stroke-width="${kb_OW}" paint-order="stroke" stroke-linejoin="round"/>`).join('')
+  const tn = F.tone ?? (F.v ? `M${F.w * 0.18} -70C${F.w * 0.78} -42 ${F.w * 0.62} -14 ${F.w * 0.1} 10H40V-70Z` : `M${F.w * 0.36} -70C${F.w * 0.86} -40 ${F.w * 0.62} -12 ${F.w * 0.18} 10H40V-70Z`)
+  return `<defs><clipPath id="kc${u}">${all}</clipPath></defs>${back}` +
+    `<g fill="${ol}" stroke="${ol}" stroke-width="${kb_OW}" stroke-linejoin="round">${all}</g><g fill="${c}">${all}</g>` +
+    `<g clip-path="url(#kc${u})"><path d="${tn}" fill="${tone}"/></g>` + (F.deco ? F.deco(c, ol) : '') + kb_under(L, F, ol, 'kc' + u)
+}
+/** Full mascot SVG (sidebar, minis, flyers): static art + the rig's face groups (.kb-e eyes, .kb-hp happy, .kb-zz asleep, .kb-ms / .kb-mo mouths).
+ *  view 0 = front, 1 = 2/3 left. expr only changes the resting eyes/mouth. Feet at (0,0). */
+function kb_svg(L, px, cls = '', expr = 'calm', view = 0) {
+  const F = kb_fam(L.shape, view), u = ++kb_uid, P = kb_eyeP(F), ol = kb_ol(L.color), ink = F.ink
+  const [eyes, mouth] = kb_face2(L, F, expr), hp = kb_face2(L, F, 'happy')[0], zz = kb_face2(L, F, 'sleepy')[0]
+  return `<svg class="kb-m ${cls}" width="${px}" height="${(px * 66 / 64).toFixed(1)}" viewBox="-32 -60 64 66" aria-hidden="true">` +
+    `<ellipse class="kb-sh" cx="1" cy="0.6" rx="${F.w - 2}" ry="3.2"/><g class="kb-r">${kb_bodyArt(L, F, u)}` +
+    `<g class="kb-f"><g class="kb-e">${eyes}</g><g class="kb-hp" display="none">${hp}</g><g class="kb-zz" display="none">${zz}</g>` +
+    `<g class="kb-ms">${mouth}</g><ellipse class="kb-mo" cx="${P.mx}" cy="${P.my + 0.6}" rx="2" ry="2.5" fill="${ink}" display="none"/>${kb_over(L, F, ol)}</g>` +
+    `<g class="kb-prop"></g></g></svg>`
+}
+/** Seat layers (2/3 left): body without face, one face per expression, the over-accessories. All in mascot units, same box. */
+const kb_vb = (cls, inner) => `<svg class="${cls}" viewBox="-32 -60 64 66" aria-hidden="true">${inner}</svg>`
+const kb_seatBody = (L) => { const F = kb_fam(L.shape, 1); return kb_vb('kb-m', `<ellipse class="kb-sh" cx="1" cy="0.6" rx="${F.w - 2}" ry="3.2"/>${kb_bodyArt(L, F, ++kb_uid)}`) }
+const kb_seatFace = (L, expr, cls) => kb_vb(cls, kb_face(L, kb_fam(L.shape, 1), expr))
+const kb_seatOver = (L) => { const F = kb_fam(L.shape, 1), s = kb_over(L, F, kb_ol(L.color)); return s ? kb_vb('kb-ov2', s) : '' }
+
 // props held against the body (always overlapping it: one solid silhouette). Grip at the origin of .kb-pa.
 const kb_PROPS = {
   laptop: (S) => `<g transform="translate(0 0)"><g class="kb-pa"><path d="M-15 -1.5h30l-2.6 -15h-24.8z" fill="#3d4456"/><path d="M-13.4 -3h26.8l-2 -12h-22.8z" fill="#55607a"/><circle cx="0" cy="-9" r="1.9" fill="#ffd27a"/><rect x="-18" y="-2.6" width="36" height="3.6" rx="1.8" fill="#77809a"/></g></g>`,
@@ -134,52 +268,6 @@ const kb_PROPS = {
   cup: (S) => `<g transform="translate(${S.w - 7} -6)"><g class="kb-pa"><path d="M-5 -11h10l-1.2 10.5q-.3 1.5 -1.8 1.5h-4q-1.5 0 -1.8 -1.5z" fill="#fff" stroke="#8a8fa0" stroke-width="1"/><path d="M5 -8.5q4 0 3.5 3.2q-.5 2.6 -4.1 2.4" fill="none" stroke="#8a8fa0" stroke-width="1.5"/><path d="M-4.6 -9h9.2" stroke="#7a4b2e" stroke-width="2"/><path d="M-1.5 -14q-1.5 -2 0 -4M1.8 -14q-1.5 -2 0 -4" stroke="#b9bfcc" stroke-width="1.1" fill="none" stroke-linecap="round"/></g></g>`,
   brush: (S) => `<g transform="translate(${S.w - 6} -8)"><g class="kb-pa"><path d="M0 0L-9 -12" stroke="#6b4b3a" stroke-width="3.2" stroke-linecap="round"/><path d="M-9 -12l-2.4 -3.4" stroke="#c7ccd8" stroke-width="3.6" stroke-linecap="round"/><path d="M-11.4 -15.4q-2.8 -4.6 -0.4 -7q2.6 3 0.4 7z" fill="#ff7eb6"/></g></g>`,
 }
-/** Mascot SVG, faceted 2.5D in a slight 3/4 view: union outline, 3-tone flat facets + hard specular, face shifted right with a smaller far eye.
- *  expr: calm | focus | ask | worry | happy (brows + mouth). Static: rigs move .kb-r/.kb-f by attribute, seats move HTML wrappers only. Feet at (0,0). */
-function kb_svg(L, px, cls = '', expr = 'calm') {
-  const S = kb_SHAPES[L.shape], c = L.color, u = ++kb_uid, ey = S.ey, ac = L.accCol, w = S.w, T = S.top
-  const lt = shade(c, 1.3), lt2 = shade(c, 1.12), dk = shade(c, 0.72), dk2 = shade(c, 0.58), ol = shade(c, 0.36)
-  const all = [S.d, ...kb_feat(L, S)].map((d) => `<path d="${d}"/>`).join('')
-  const fx = 3, lx = fx - 6.6, rx = fx + 7 // face centre and eyes (far eye left, a little smaller)
-  let eyes, glasses = '', cap = ''
-  if (L.eyes === 'happy') eyes = `<path d="M${lx - 2.6} ${ey + 1.2}Q${lx} ${ey - 3} ${lx + 2.6} ${ey + 1.2}M${rx - 3.2} ${ey + 1.4}Q${rx} ${ey - 3.6} ${rx + 3.2} ${ey + 1.4}" fill="none" stroke="${kb_INK}" stroke-width="2.3" stroke-linecap="round"/>`
-  else if (L.eyes === 'round') eyes = `<ellipse cx="${lx}" cy="${ey}" rx="2.8" ry="3.9"/><ellipse cx="${rx}" cy="${ey}" rx="3.5" ry="4.4"/><rect x="${lx + 0.2}" y="${ey - 2.9}" width="1.6" height="1.6" fill="#fff"/><rect x="${rx + 0.4}" y="${ey - 3.2}" width="2" height="2" fill="#fff"/>`
-  else eyes = `<ellipse cx="${lx}" cy="${ey}" rx="2" ry="2.8"/><ellipse cx="${rx}" cy="${ey}" rx="2.5" ry="3.1"/><rect x="${lx + 0.1}" y="${ey - 2}" width="1.1" height="1.1" fill="#fff"/><rect x="${rx + 0.3}" y="${ey - 2.2}" width="1.3" height="1.3" fill="#fff"/>`
-  const by = ey - (L.acc === 'glasses' || L.acc === 'sunglasses' ? 8.6 : 6.8), bw = `stroke="${kb_INK}" stroke-width="1.9" stroke-linecap="round" fill="none"`
-  const brows = {
-    calm: '', happy: `<path d="M${lx - 2.8} ${by + 0.6}Q${lx} ${by - 1.6} ${lx + 2.6} ${by + 0.4}M${rx - 3} ${by + 0.4}Q${rx} ${by - 1.8} ${rx + 3.2} ${by + 0.6}" ${bw}/>`,
-    focus: `<path d="M${lx - 3} ${by - 0.8}L${lx + 2.6} ${by + 1}M${rx - 2.8} ${by + 1}L${rx + 3.4} ${by - 0.9}" ${bw}/>`,
-    ask: `<path d="M${lx - 2.8} ${by}L${lx + 2.6} ${by + 0.2}M${rx - 3} ${by - 0.6}Q${rx} ${by - 3.6} ${rx + 3.4} ${by - 1.4}" ${bw}/>`,
-    worry: `<path d="M${lx - 3} ${by + 0.8}L${lx + 2.6} ${by - 1}M${rx - 2.8} ${by - 1}L${rx + 3.4} ${by + 0.8}" ${bw}/>`,
-  }[expr] ?? ''
-  const my = ey + 6.2, mx = fx + 0.6
-  const mouth = { calm: `M${mx - 2.6} ${my - 0.6}Q${mx} ${my + 2} ${mx + 2.8} ${my - 0.8}`, focus: `M${mx - 2} ${my + 0.2}L${mx + 2.4} ${my - 0.4}`, ask: `M${mx - 1.6} ${my + 0.4}Q${mx + 0.4} ${my - 1.2} ${mx + 2} ${my + 0.6}`,
-    worry: `M${mx - 2.8} ${my + 0.6}Q${mx - 1.4} ${my - 0.8} ${mx} ${my + 0.4}T${mx + 2.8} ${my}`, happy: `M${mx - 3.2} ${my - 1.2}Q${mx} ${my + 3.6} ${mx + 3.4} ${my - 1.4}Z` }[expr] ?? ''
-  if (L.acc === 'sunglasses') glasses = `<path d="M${fx - 15} ${ey - 3.6}H${fx + 15}" stroke="${kb_INK}" stroke-width="1.8" stroke-linecap="round"/><path d="M${lx - 5.6} ${ey - 3.6}h9.8l-1.4 5.4q-.6 1.6 -2.6 1.6h-3.2q-2 0 -2.4 -1.8z" fill="#1e1b29"/><path d="M${rx - 5.8} ${ey - 3.6}h11.8l-1.4 6q-.6 1.8 -2.8 1.8h-4q-2.2 0 -2.6 -2z" fill="#1e1b29"/><path d="M${rx - 3.4} ${ey - 2}l2.6 0M${lx - 3.4} ${ey - 2}l2 0" stroke="#fff" stroke-opacity=".7" stroke-width="1.1" stroke-linecap="round"/>`
-  else if (L.acc === 'glasses') glasses = `<g fill="none" stroke="${kb_INK}" stroke-width="1.6"><rect x="${lx - 4.4}" y="${ey - 4.2}" width="8.8" height="8" rx="2.4"/><rect x="${rx - 5}" y="${ey - 4.6}" width="10" height="9" rx="2.6"/><path d="M${lx + 4.4} ${ey - 1}H${rx - 5}"/></g>`
-  else if (L.acc === 'cap' || L.acc === 'beanie') { // painted onto the head through the body's own clip path: can never float
-    const y0 = T + (L.acc === 'cap' ? 9 : 11)
-    cap = `<rect x="-34" y="${T - 14}" width="68" height="${y0 - T + 14}" fill="${ac}"/><path d="M-34 ${T - 14}H${fx - 2}L${fx - 6} ${y0}H-34Z" fill="#fff" opacity=".16"/>` +
-      (L.acc === 'cap' ? `<path d="M${fx + 1} ${y0}L${fx + 26} ${y0 + 3.5}L${fx + 26} ${y0 + 0.6}L${fx + 3} ${y0 - 3.4}z" fill="${shade(ac, 0.62)}"/>` : `<rect x="-34" y="${y0 - 3.2}" width="68" height="3.2" fill="#fff" opacity=".3"/>`)
-  }
-  const blink = L.eyes === 'happy' ? '' : ' kb-blinks', sx = -w * 0.6, sy = T * 0.72
-  return `<svg class="kb-m ${cls}" width="${px}" height="${(px * 66 / 64).toFixed(1)}" viewBox="-32 -60 64 66" aria-hidden="true">` +
-    `<defs><clipPath id="kc${u}">${all}</clipPath></defs>` +
-    `<ellipse class="kb-sh" cx="1" cy="0.6" rx="${w - 2}" ry="3.2"/>` +
-    `<g class="kb-r"><g fill="${ol}" stroke="${ol}" stroke-width="2.6" stroke-linejoin="round">${all}</g><g fill="${c}">${all}</g>` + // union outline behind, base tone on top
-    `<g clip-path="url(#kc${u})">` + // flat facets: light upper-left plane, mid-light lower-left, dark right edge, dark base band
-    `<path d="M-40 -70H${fx + 5}L${fx - 3} ${ey + 3}L-40 ${ey + 9}Z" fill="${lt}"/><path d="M-40 ${ey + 9}L${fx - 3} ${ey + 3}L${fx - 8} 10H-40Z" fill="${lt2}"/>` +
-    `<path d="M${w - 6} -70H40V10H${w - 11}Z" fill="${dk}"/><path d="M-40 -5.5L40 -8.5V10H-40Z" fill="${dk2}" opacity=".6"/>${cap}</g>` +
-    `<path d="M${sx} ${sy + 5}L${sx + 4.6} ${sy - 1.6}L${sx + 7.2} ${sy - 0.4}L${sx + 2.4} ${sy + 6.4}Z" fill="#fff" opacity=".78"/><rect x="${sx + 8.4}" y="${sy - 3.4}" width="2" height="2" fill="#fff" opacity=".7"/>` + // hard specular
-    `<g class="kb-f"><g class="kb-e${blink}" fill="${kb_INK}">${eyes}</g>${brows}` +
-    `<path class="kb-hp" d="M${lx - 2.6} ${ey + 1.2}Q${lx} ${ey - 3} ${lx + 2.6} ${ey + 1.2}M${rx - 3.2} ${ey + 1.4}Q${rx} ${ey - 3.6} ${rx + 3.2} ${ey + 1.4}" fill="none" stroke="${kb_INK}" stroke-width="2.3" stroke-linecap="round" display="none"/>` +
-    `<path class="kb-zz" d="M${lx - 2.6} ${ey}Q${lx} ${ey + 2.2} ${lx + 2.6} ${ey}M${rx - 3} ${ey}Q${rx} ${ey + 2.4} ${rx + 3} ${ey}" fill="none" stroke="${kb_INK}" stroke-width="2" stroke-linecap="round" display="none"/>` +
-    `<ellipse cx="${lx - 4.6}" cy="${ey + 5}" rx="2.6" ry="1.7" fill="#ff5f87" opacity=".45"/><ellipse cx="${rx + 5.4}" cy="${ey + 5}" rx="3.2" ry="1.9" fill="#ff5f87" opacity=".45"/>` +
-    `<path class="kb-ms" d="${mouth}" fill="${expr === 'happy' ? '#5a2433' : 'none'}" stroke="${kb_INK}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>` +
-    `<ellipse class="kb-mo" cx="${mx}" cy="${my + 0.4}" rx="2" ry="2.5" fill="${kb_INK}" display="none"/>${glasses}</g>` +
-    `<g class="kb-prop"></g></g></svg>`
-}
-
 // ---------- springs + rig ----------
 const kb_sp = (x = 0) => ({ x, v: 0, t: x })
 function kb_step(s, k, c, dt) { // semi-implicit Euler in ≤ 4 ms substeps: stable for any frame time
@@ -188,15 +276,15 @@ function kb_step(s, k, c, dt) { // semi-implicit Euler in ≤ 4 ms substeps: sta
   const h = dt / n
   for (let i = 0; i < n; i++) { s.v += (k * (s.t - s.x) - c * s.v) * h; s.x += s.v * h }
 }
-function kb_rig(svg, L) {
+function kb_rig(svg, L, view = 0) {
   const q = (c) => svg.querySelector(c)
-  return { svg, L, S: kb_SHAPES[L.shape], body: q('.kb-r'), face: q('.kb-f'), eyes: q('.kb-e'), hp: q('.kb-hp'), zz: q('.kb-zz'),
-    ms: q('.kb-ms'), mo: q('.kb-mo'), prop: q('.kb-prop'), sh: q('.kb-sh'), blinks: L.eyes !== 'happy',
+  return { svg, L, view, S: kb_fam(L.shape, view), face2: kb_sp(-1), body: q('.kb-r'), face: q('.kb-f'), eyes: q('.kb-e'), hp: q('.kb-hp'), zz: q('.kb-zz'),
+    ms: q('.kb-ms'), mo: q('.kb-mo'), prop: q('.kb-prop'), sh: q('.kb-sh'), blinks: true,
     sq: kb_sp(), tilt: kb_sp(), lean: kb_sp(), wob: kb_sp(), lx: kb_sp(), pa: kb_sp(), air: kb_sp(),
     ph: Math.random() * 6.28, blinkIn: 0.6 + Math.random() * 3, blink: 0, t: 0, inAir: false, vx: 0, vy: 0, crouch: 0, leanT: 0, spin: 0,
     mood: null, state: 'done', work: null, workOn: null, away: false, last: '' }
 }
-const kb_SPR = ['sq', 'tilt', 'lean', 'wob', 'lx', 'air', 'blinkIn', 'ph', 't']
+const kb_SPR = ['sq', 'tilt', 'lean', 'wob', 'lx', 'air', 'blinkIn', 'ph', 't', 'face2']
 function kb_copyRig(a, b) { for (const k of kb_SPR) b[k] = typeof a[k] === 'object' ? { ...a[k] } : a[k] }
 // working prop motion: [prop key, rotation(T) in deg, body bob amplitude]
 const kb_WORK = {
@@ -216,6 +304,7 @@ function kb_rigTick(r, dt) {
   r.lx.t = kb_clamp(r.vx * 0.004, -2.4, 2.4) + (r.workOn === 'magnifier' ? Math.sin(T * 2.2) * 1.6 : 0)
   kb_step(r.sq, 440, 12, dt); kb_step(r.tilt, 170, 15, dt); kb_step(r.lean, 210, 17, dt); kb_step(r.wob, 150, 6.5, dt)
   kb_step(r.lx, 200, 22, dt); kb_step(r.air, 140, 24, dt)
+  if (r.wrap) { if (r.vx > 40) r.face2.t = 1; else if (r.vx < -40) r.face2.t = -1; kb_step(r.face2, 520, 42, dt) }
   const live = !rm && !r.inAir && !r.css, breath = live ? Math.sin(T * (gone ? 1.3 : 2.3) + r.ph) * 0.024 : 0
   const sway = live && !W ? Math.sin(T * 1.05 + r.ph) * 1.4 : 0, bob = W && !rm ? Math.abs(Math.sin(T * 9.5)) * W[2] : 0
   const sy = 1 + r.sq.x + breath - bob, sx = 1 - r.sq.x * 0.6 - breath * 0.55 + bob * 0.5
@@ -228,7 +317,7 @@ function kb_rigTick(r, dt) {
   const key = [f2(rot), f2(r.spin), f2(r.wob.x), f2(sx), f2(sy), f2(r.lx.x), eyeS, mood, o, f2(r.air.x)].join()
   if (W && r.pa_) { const pa = `rotate(${f2(rm ? 0 : W[1](T))})`; if (pa !== r.paL) { r.paL = pa; r.pa_.setAttribute('transform', pa) } }
   if (r.wrap) { // flyers: body motion folded into the flyer's one transform (kb_tick1 writes it; a second per-frame style write on a child cost ~40 ms/frame with 16 seats); SVG attributes only when the coarse look changes (blink, mood, mouth, shadow step)
-    r.bodyT = `rotate(${f2(rot)}deg) translateY(-44px) rotate(${f2(r.spin)}deg) translateY(44px) skewX(${f2(r.wob.x)}deg) scale(${f2(sx)}, ${f2(sy)})`
+    r.bodyT = `rotate(${f2(rot)}deg) translateY(-44px) rotate(${f2(r.spin)}deg) translateY(44px) skewX(${f2(r.wob.x)}deg) scale(${f2(sx * -r.face2.x)}, ${f2(sy)})`
     const k2 = [eyeS, mood, o, Math.round(r.air.x * 4)].join()
     if (k2 === r.last) return
     r.last = k2
@@ -259,9 +348,10 @@ function kb_feet(svg) { // feet of a sidebar mascot in #kb coords, clamped into 
   const r = kb_rect(svg), list = kb_rect(kb_q$('#kb .kb-dock-list'))
   return { x: kb_clamp(r.x + r.w / 2, list.x + 16, list.x + list.w - 16), y: kb_clamp(r.y + r.h * 60 / 66, list.y + 30, list.y + list.h - 4) }
 }
-const kb_CHKW = 32 // mascot px on a compact checklist card (.kb-chk .kb-bd in CSS)
-const kb_cardW = (r, el) => (el?.classList.contains('kb-chk') ? kb_CHKW : (Math.min(r.h, 112) - 30) * 1.08) // mascot px so it stands inside the card (same formula as .kb-sit in CSS)
-function kb_spot(el) { const r = kb_rect(el), w = kb_cardW(r, el); return { x: r.x + r.w - 8 - w * 21 / 64, y: r.y + Math.min(r.h, 112) - 5, s: w / kb_FB } }
+const kb_CHKW = 30 // mascot px on a compact checklist card (.kb-chk .kb-stg in CSS)
+const kb_cardW = (r, el) => (el?.classList.contains('kb-chk') ? kb_CHKW : Math.min(r.h, 112) - 38) // mascot px (64 units) on a card: same formula as .kb-stg in CSS
+/** Seated mascot's feet: vertically centred in the card's right area (equal margins above the head and below the feet), 2/3 view facing left. */
+function kb_spot(el) { const r = kb_rect(el), w = kb_cardW(r, el); return { x: r.x + r.w - 6 - w * 0.42, y: r.y + Math.min(r.h, 112) / 2 + w * 26 / 64, s: w / kb_FB } }
 
 /** Scroll only the given box (never #kb/body, which are overflow:hidden but still scrollable from script). */
 function kb_reveal(el, box, axis) {
@@ -460,14 +550,14 @@ function kb_fill(el, t, st, groups) {
   const sig = [t.title, t.desc, st, kind, prio, root, t.workspace, gk, groups.get(gk), t.outcome, t.sub, line, time, prog, L.name, seat?.key, sit?.same, ck?.n, ck?.d].join('\u0001')
   el.style.setProperty('--kc', kc)
   el.style.setProperty('--gc', kb_gc(gk))
-  el.className = `kb-card kb-s-${st}` + (gk ? ' kb-g' : '') + (cancel ? ' kb-cancel' : '') + (kb_open.has(t.id) ? ' kb-open' : '') + (seat ? ' kb-seated' : '') + kb_keepCls(el)
+  el.className = `kb-card kb-s-${st}` + (gk ? ' kb-g' : '') + (cancel ? ' kb-cancel' : '') + (kb_open.has(t.id) ? ' kb-open' : '') + (seat ? ' kb-seated' : '') + (prio === 'high' && st !== 'done' ? ' kb-hot' : '') + kb_keepCls(el)
   el.setAttribute('aria-expanded', String(kb_open.has(t.id)))
   if (el._sig === sig) return
   el._sig = sig
   const keep = seat && el._seat?.key === seat.key ? el.querySelector(':scope > .kb-sit') : null // text changed, seat did not: keep its layers + loop phase
   el.title = `${t.key ?? ''} · ${kindVi} · ${kb_PRIO[prio][0]}\n${L.name} (${cli})${t.workspace ? ' · ' + t.workspace : ''}`
   el.innerHTML =
-    `<div class="kb-c-top"><span class="kb-sc">${kb_statusIco(st, cancel)}</span><span class="kb-key">${kb_esc(t.key ?? t.id)}</span>` +
+    (prio === 'high' && st !== 'done' ? '<i class="kb-heat" aria-hidden="true"><b></b><b></b><b></b></i>' : '') + `<div class="kb-c-top"><span class="kb-sc">${kb_statusIco(st, cancel)}</span><span class="kb-key">${kb_esc(t.key ?? t.id)}</span>` +
     (gk ? `<span class="kb-grp" title="Cùng yêu cầu ${kb_esc(gk)}: ${groups.get(gk) ?? 1} việc">${kb_ico('link', 11)}${groups.get(gk) ?? 1}</span>` : '') +
     (ck ? `<span class="kb-cl" title="Checklist của agent: ${ck.d}/${ck.n} mục xong">${kb_ico('check', 11)}${ck.d}/${ck.n}</span>` : '') +
     (sit?.same ? `<span class="kb-same" title="${kb_esc(L.name)} đang ngồi làm ${kb_esc(sit.same)}, sẽ làm tiếp thẻ này">${kb_svg(L, 14, 'kb-mini')}cùng mascot</span>` : '') +
@@ -506,24 +596,343 @@ function kb_fillChk(el, t, st, kind) {
   if (keep) el.append(keep)
   el._seat = seat
 }
-// seated work pose per kind: prop + CSS loop (.kb-w-<kind>); ~1.2–1.8 s per cycle, phase and speed hashed per mascot so they never sync
-const kb_SIT = { code: 'laptop', chat: '', fix: 'wrench', research: 'magnifier', ui: 'brush', test: 'flask', docs: 'paper', ops: 'box', review: 'clip' }
+// ---------- seated work scenes (vòng 1.7): 3–6 beat mini-scenes driven by the real data ----------
+// A scene = elements (each a static SVG drawn in mascot units inside its own HTML box) + beats. Each beat says, per element, which motion it plays
+// (stops in local 0..1: x/y in mascot units, r deg, s/sx/sy scale, o opacity) and which face shows. kb_scCompile turns it into ONE CSS keyframes
+// rule per element over the whole cycle (beats × --bt), injected once per scene variant and cached. Faces are stacked static SVGs swapped by opacity.
+// So a seat is pure CSS on HTML wrappers: compositor-only, no per-frame JS, no SVG attribute animation (perf rules 1.4).
+const kb_O = (f, w = 2.4) => `fill="${f}" stroke="${kb_INK}" stroke-width="${w}" paint-order="stroke" stroke-linejoin="round" stroke-linecap="round"`
+const kb_mit = (L, x, y, r = 3.1) => `<circle cx="${x}" cy="${y}" r="${r}" ${kb_O(L.color)}/>`
+const kb_rep = (n, fr) => { const o = []; for (let i = 0; i < n; i++) for (const [u, s] of fr) if (!(i && u === 0)) o.push([(i + u) / n, s]); return o }
+const kb_fb = (e, at = 0.72) => [[0, e], [at, 'blink'], [at + 0.07, e]] // a face with one blink in the beat
+const kb_POP = [[0, { o: 0, s: 0.3 }], [0.14, { s: 1.18 }], [0.26, { s: 1 }], [0.82, {}], [1, { o: 0, y: -2 }]]
+const kb_MO = { // shared motions
+  still: [[0, {}], [1, {}]],
+  tap: (n, a = 0.9) => kb_rep(n, [[0, {}], [0.35, { y: a, sy: 0.985 }], [1, {}]]),
+  lean: [[0, {}], [0.25, { r: -5, x: -1 }], [0.8, { r: -5, x: -1 }], [1, {}]],
+  back: [[0, {}], [0.2, { r: 4, x: 1 }], [0.8, { r: 4, x: 1 }], [1, {}]],
+  nod: (n = 2) => kb_rep(n, [[0, {}], [0.4, { r: -5, y: 0.5 }], [1, {}]]),
+  hop: [[0, {}], [0.14, { sy: 0.9, sx: 1.06 }], [0.34, { y: -8, sy: 1.06, sx: 0.96 }], [0.54, { y: 0 }], [0.62, { sy: 0.92, sx: 1.05 }], [0.78, {}], [1, {}]],
+  pounce: [[0, {}], [0.18, { sy: 0.88, sx: 1.06, x: 1 }], [0.42, { x: -6, y: -9, r: -10 }], [0.6, { x: -8, y: 0, sy: 0.9, sx: 1.06 }], [0.82, { x: -5 }], [1, {}]],
+  sway: (n = 2) => kb_rep(n, [[0, { r: -2 }], [0.5, { r: 2.5 }], [1, { r: -2 }]]),
+  look: [[0, {}], [0.18, { r: -4 }], [0.42, { r: -4 }], [0.58, { r: 3.5 }], [0.84, { r: 3.5 }], [1, {}]],
+  step: [[0, {}], [0.22, { x: 5, r: 3 }], [0.78, { x: 5, r: 3 }], [1, {}]],
+  yawn: [[0, {}], [0.28, { sy: 1.07, sx: 0.96 }], [0.55, { sy: 1.07, sx: 0.96 }], [0.75, { sy: 0.95, sx: 1.04, r: 2 }], [1, {}]],
+  jitter: kb_rep(8, [[0, { x: -0.45 }], [0.5, { x: 0.45 }], [1, { x: -0.45 }]]),
+  sigh: [[0, {}], [0.4, { sy: 0.94, sx: 1.04 }], [0.75, { sy: 0.94, sx: 1.04 }], [1, {}]],
+  jump: [[0, {}], [0.12, { sy: 0.86, sx: 1.08 }], [0.32, { y: -11, sy: 1.08, sx: 0.94, r: -6 }], [0.52, { y: 0, r: 0 }], [0.6, { sy: 0.9, sx: 1.06 }], [0.74, {}], [1, {}]],
+  rise: (n = 2) => kb_rep(n, [[0, { o: 0, y: 6 }], [0.25, { o: 1, y: 2 }], [0.75, { o: 1, y: -3 }], [1, { o: 0, y: -6 }]]),
+  pop: kb_POP,
+  show: [[0, { o: 0, s: 0.6 }], [0.12, { s: 1.08 }], [0.22, { s: 1 }], [1, {}]],
+  flick: kb_rep(3, [[0, { o: 1 }], [0.2, { o: 0.45 }], [0.35, { o: 0.95 }], [0.7, { o: 0.6 }], [1, { o: 1 }]]),
+  pulse: kb_rep(2, [[0, { o: 0.5, s: 0.94 }], [0.5, { o: 1, s: 1.04 }], [1, { o: 0.5, s: 0.94 }]]),
+  spin: kb_rep(2, [[0, { r: 0 }], [1, { r: 360 }]]),
+}
+const kb_SPARK = (x, y, k = 1) => `<path d="M${x} ${y - 3 * k}L${x + 1 * k} ${y - 1 * k}L${x + 3 * k} ${y}L${x + 1 * k} ${y + 1 * k}L${x} ${y + 3 * k}L${x - 1 * k} ${y + 1 * k}L${x - 3 * k} ${y}L${x - 1 * k} ${y - 1 * k}Z" fill="currentColor"/>`
+const kb_CHECK = (x, y) => `<circle cx="${x}" cy="${y}" r="4.6" ${kb_O('#2fc27a', 2)}/><path d="M${x - 2.2} ${y}l1.6 1.7 3-3.4" stroke="#fff" stroke-width="1.7" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`
+const kb_CONF = (x, y) => [[-5, -3, '#ff6b6b', 20], [-1, -6, '#ffd166', -30], [4, -4, '#5fd3a8', 45], [6, 1, '#8fb8ff', -10], [-6, 2, '#b79cff', 60]].map(([dx, dy, c, r]) => `<rect x="${x + dx - 1}" y="${y + dy - 1.8}" width="2" height="3.6" fill="${c}" transform="rotate(${r} ${x + dx} ${y + dy})"/>`).join('')
+const kb_QM = (x, y, k = 1) => `<path d="M${x - 2.2 * k} ${y - 2.4 * k}Q${x - 2.2 * k} ${y - 5.4 * k} ${x + 0.6 * k} ${y - 5.4 * k}Q${x + 3.2 * k} ${y - 5.4 * k} ${x + 3.2 * k} ${y - 3 * k}Q${x + 3.2 * k} ${y - 1.4 * k} ${x + 1} ${y - 0.4 * k}Q${x + 0.4} ${y} ${x + 0.4} ${y + 1.2 * k}" stroke="${kb_INK}" stroke-width="1.9" fill="none" stroke-linecap="round"/><circle cx="${x + 0.4}" cy="${y + 3.6 * k}" r="1.15" fill="${kb_INK}"/>`
+/** Scene builders: (L, F, o) → { els, beats }. Element: box [x, y, w, h] in mascot units, art(L, F) inner SVG, o = transform origin (units), keep = visible in every beat,
+ *  fx = particle (hidden when liveliness is off), xt = extra particle (only on "Nhiều"), bd = inside the body wrapper (moves with it). Beats: { f, bd, <el>: motion }. */
+const kb_SCN = {
+  codeEdit: (L, F, o) => {
+    const ch = [F.fx - 1 + 17, F.ey + 9 + 6]
+    return { els: {
+      lap: { box: [-47, -33, 34, 35], keep: 1, art: () => `<path d="M-45 -1.5L-19 -1.5L-19 0.5L-45 0.5Z" ${kb_O('#8a93a8')}/><path d="M-45 -1.5L-19 -1.5L-15 -5.5L-41 -5.5Z" ${kb_O('#d3d9e6')}/><path d="M-38 -3.5h3M-33 -3.5h3M-28 -3.5h3M-23 -3.5h2" stroke="#8a93a8" stroke-width="1.1"/><path d="M-42 -4.5L-37.5 -6.5L-33.5 -30L-38 -28Z" ${kb_O('#7d869c')}/><path d="M-37.5 -6.5L-35.4 -7L-31.4 -30.5L-33.5 -30Z" fill="#9ff3ff"/><circle cx="-37.7" cy="-17" r="1.6" fill="#d3d9e6"/>` },
+      glow: { box: [-36, -38, 30, 31], keep: 1, art: () => '<path d="M-35 -8L-31.5 -30L-7 -37L-7 -12Z" fill="#c9f6ff" opacity=".26"/>' },
+      code: { box: [-38, -48, 16, 13], fx: 1, art: () => '<rect x="-37" y="-46" width="8" height="2.2" rx="1.1" fill="currentColor"/><rect x="-35" y="-42" width="11" height="2.2" rx="1.1" fill="#9ff3ff"/><rect x="-37" y="-38" width="6" height="2.2" rx="1.1" fill="#ffd27a"/>' },
+      keys: { box: [-34, -18, 14, 10], fx: 1, art: () => kb_SPARK(-30, -12, 0.8) + '<rect x="-25" y="-15" width="2" height="2" fill="currentColor"/>' + '<rect x="-28" y="-17" width="1.6" height="1.6" fill="#fff"/>' },
+      del: { box: [-56, -36, 16, 12], fx: 1, art: () => '<path d="M-54 -30l3 -3h8v6h-8z" fill="#ff6b6b" stroke="#2b2238" stroke-width="1.4" stroke-linejoin="round"/><path d="M-49 -32l2.4 2.4M-46.6 -32l-2.4 2.4" stroke="#fff" stroke-width="1.2"/>' },
+      handL: { box: [-27, -12, 9, 9], o: [-22.5, -7.5], keep: 1, art: (L) => kb_mit(L, -22.5, -7.5) },
+      handR: { box: [-22, -11, 9, 9], o: [-17.5, -6.5], keep: 1, art: (L) => kb_mit(L, -17.5, -6.5) },
+      ok: { box: [-36, -50, 12, 12], art: () => kb_CHECK(-30, -44) },
+    }, beats: [
+      { f: kb_fb('focus'), bd: kb_MO.tap(6), handL: kb_rep(6, [[0, {}], [0.3, { y: 1.6 }], [1, {}]]), handR: kb_rep(6, [[0, { y: 1.2 }], [0.5, {}], [0.8, { y: 1.4 }], [1, { y: 1.2 }]]), keys: kb_rep(3, kb_POP), glow: kb_MO.flick },
+      { f: 'focus', bd: kb_MO.tap(3), handL: kb_rep(3, [[0, {}], [0.3, { y: 1.6 }], [1, {}]]), code: kb_MO.rise(3), glow: kb_MO.flick },
+      { f: kb_fb('think', 0.5), bd: kb_MO.back, handR: [[0, {}], [0.22, { x: ch[0], y: ch[1] }], [0.36, { x: ch[0] + 0.8, y: ch[1] - 1 }], [0.5, { x: ch[0], y: ch[1] }], [0.64, { x: ch[0] + 0.8, y: ch[1] - 1 }], [0.8, { x: ch[0], y: ch[1] }], [1, {}]] },
+      { f: 'focus', bd: kb_MO.tap(8, 1.1), handL: kb_rep(8, [[0, {}], [0.3, { y: 1.8 }], [1, {}]]), handR: kb_rep(8, [[0, { y: 1.4 }], [0.5, {}], [1, { y: 1.4 }]]), del: kb_rep(3, [[0, { o: 0, x: 6 }], [0.2, { o: 1, x: 3 }], [1, { o: 0, x: -6, y: -2 }]]), glow: kb_MO.flick },
+      { f: 'happy', bd: kb_MO.nod(2), ok: kb_POP },
+    ] }
+  },
+  codeRead: (L, F) => ({ els: {
+    file: { box: [-38, -46, 22, 28], o: [-27, -20], art: () => `<path d="M-35 -43h13l5 5v19h-18z" ${kb_O('#fbfaf6')}/><path d="M-22 -43v5h5" fill="#e4dfcf" stroke="#2b2238" stroke-width="1.4" stroke-linejoin="round"/><path d="M-32 -36h7M-32 -32h12M-30 -28h9M-32 -24h10" stroke="#5a6b8c" stroke-width="1.5" stroke-linecap="round"/>` },
+    hl: { box: [-34, -38, 16, 4], o: [-34, -36], art: () => '<rect x="-33.5" y="-37.6" width="15" height="3.2" rx="1" fill="#ffd84a" opacity=".7"/>' },
+    hands: { box: [-40, -24, 26, 9], o: [-27, -20], keep: 1, art: (L) => kb_mit(L, -35, -20) + kb_mit(L, -18.5, -19.5) },
+    eye: { box: [-46, -54, 12, 10], fx: 1, art: () => kb_SPARK(-40, -49, 1) },
+  }, beats: [
+    { f: [[0, 'surprised'], [0.35, 'focus']], bd: kb_MO.lean, file: [[0, { o: 0, y: 8, sx: 0.05 }], [0.3, { o: 1, y: -1, sx: 1 }], [0.42, { y: 0 }], [1, {}]], hands: [[0, { y: 4 }], [0.3, { y: 0 }], [1, {}]] },
+    { f: kb_fb('focus', 0.8), bd: kb_MO.nod(1), file: 'still', hl: [[0, { o: 0, sx: 0.1 }], [0.3, { o: 1, sx: 1 }], [0.55, { y: 4 }], [0.8, { y: 8 }], [1, { y: 8 }]] },
+    { f: [[0, 'think'], [0.55, 'happy']], bd: kb_MO.still, file: 'still', hl: [[0, { y: 8 }], [0.4, { y: 12 }], [1, { y: 12 }]], eye: [[0, { o: 0 }], [0.55, { o: 0, s: 0.4 }], [0.7, { o: 1, s: 1.2 }], [1, { o: 0 }]] },
+    { f: kb_fb('calm', 0.6), bd: kb_MO.nod(1), file: [[0, {}], [0.45, { y: 10, x: 6, r: 14, o: 0.9 }], [0.62, { y: 16, x: 8, r: 20, o: 0 }], [1, { o: 0 }]], hands: [[0, {}], [0.45, { y: 6 }], [1, { y: 6 }]] },
+  ] }),
+  fix: (L, F) => ({ els: {
+    beam: { box: [-52, -24, 30, 24], o: [-26, -15], art: () => '<path d="M-27 -16L-51 -22L-49 -2Z" fill="#fff3b0" opacity=".42"/>' },
+    torch: { box: [-32, -21, 14, 11], keep: 1, o: [-24, -15], art: (L) => `<path d="M-29 -18.5l7 1.5v4l-7 1.5z" ${kb_O('#4a5168')}/><rect x="-23" y="-17.5" width="5" height="5" rx="1.5" ${kb_O('#6b7389')}/>${kb_mit(L, -20, -14)}` },
+    bug: { box: [-52, -9, 12, 10], o: [-46, -3], art: () => `<ellipse cx="-46" cy="-3.5" rx="4.4" ry="3.2" ${kb_O('#7a3b2e', 1.8)}/><path d="M-46 -6.6v6.2" stroke="#2b2238" stroke-width="1"/><path d="M-49.5 -1l-2 2M-46 -0.4v2.2M-42.5 -1l2 2M-50 -5.5l-2 -1.5M-42 -5.5l2 -1.5" stroke="#2b2238" stroke-width="1.1" stroke-linecap="round"/><circle cx="-49.6" cy="-4.2" r=".8" fill="#fff"/>` },
+    splat: { box: [-54, -5, 16, 6], art: () => `<ellipse cx="-46" cy="-1.5" rx="7" ry="1.8" ${kb_O('#7a3b2e', 1.6)}/><path d="M-52 -2.5l-1.6 -1.2M-40 -2.5l1.6 -1.2" stroke="#2b2238" stroke-width="1"/>` },
+    wrench: { box: [-40, -36, 22, 26], o: [-22, -14], art: (L) => `<path d="M-23 -15L-35 -29" stroke="#2b2238" stroke-width="5.4" stroke-linecap="round"/><path d="M-23 -15L-35 -29" stroke="#aab3c6" stroke-width="2.6" stroke-linecap="round"/><path d="M-35 -29m-4.2 -1.4a4.6 4.6 0 1 0 6.6 -2.6l-2.4 3.2-2.4 -.8z" ${kb_O('#aab3c6', 2)}/>${kb_mit(L, -22, -14)}` },
+    bang: { box: [-56, -16, 20, 16], fx: 1, art: () => kb_SPARK(-51, -10, 1.2) + kb_SPARK(-41, -12, 0.9) + kb_SPARK(-47, -4, 0.7) },
+    ok: { box: [-52, -24, 12, 12], art: () => kb_CHECK(-46, -18) },
+  }, beats: [
+    { f: kb_fb('think'), bd: kb_MO.lean, beam: [[0, { o: 0 }], [0.1, { o: 1, r: -8 }], [0.5, { r: 8 }], [1, { r: -4 }]], torch: [[0, {}], [0.5, { r: 6 }], [1, { r: -3 }]] },
+    { f: 'surprised', bd: kb_MO.still, beam: [[0, { r: -4 }], [0.5, { r: 6 }], [1, { r: 0 }]], torch: [[0, { r: -3 }], [0.5, { r: 4 }], [1, {}]], bug: [[0, { o: 0 }], [0.08, { o: 1 }], [0.3, { x: 6 }], [0.5, { x: -2 }], [0.75, { x: 5 }], [1, { x: 0 }]] },
+    { f: 'focus', bd: kb_MO.pounce, beam: 'still', bug: [[0, {}], [0.3, { x: -3 }], [0.55, { x: 2 }], [1, { x: 0 }]] },
+    { f: [[0, 'focus'], [0.45, 'oops'], [0.6, 'happy']], bd: kb_MO.tap(1, 1.4), torch: [[0, { o: 1 }], [0.1, { o: 0 }], [1, { o: 0 }]], wrench: [[0, { o: 0, r: 30 }], [0.12, { o: 1, r: 40 }], [0.42, { r: -34 }], [0.5, { r: -28 }], [0.62, { r: -32 }], [1, { r: 0 }]], bug: [[0, {}], [0.42, { sy: 0.5 }], [0.46, { o: 0 }], [1, { o: 0 }]], splat: [[0, { o: 0 }], [0.44, { o: 0, sx: 0.4 }], [0.5, { o: 1, sx: 1.2 }], [0.6, { sx: 1 }], [1, {}]], bang: [[0, { o: 0 }], [0.44, { o: 0, s: 0.4 }], [0.52, { o: 1, s: 1.15 }], [0.8, { o: 0, s: 1.3 }], [1, { o: 0 }]] },
+    { f: 'happy', bd: kb_MO.nod(2), torch: [[0, { o: 0 }], [0.6, { o: 0 }], [1, { o: 1 }]], splat: [[0, {}], [0.7, { o: 0.6 }], [1, { o: 0 }]], ok: kb_POP },
+  ] }),
+  research: (L, F) => {
+    const hx = F.hx, t = F.top
+    return { els: {
+      notes: { box: [-62, -38, 30, 22], art: () => `<rect x="-60" y="-35" width="10" height="9" ${kb_O('#ffe27a', 1.8)} transform="rotate(-6 -55 -30)"/><rect x="-47" y="-31" width="10" height="9" ${kb_O('#9fe3ff', 1.8)} transform="rotate(5 -42 -27)"/><circle cx="-55" cy="-34.5" r="1.3" fill="#ff5a5f"/><circle cx="-42" cy="-30.5" r="1.3" fill="#ff5a5f"/>` },
+      note3: { box: [-62, -22, 14, 12], art: () => `<rect x="-60" y="-20" width="10" height="9" ${kb_O('#ffb3c7', 1.8)} transform="rotate(-3 -55 -16)"/><circle cx="-55" cy="-19.5" r="1.3" fill="#ff5a5f"/>` },
+      string: { box: [-57, -36, 17, 18], o: [-55, -34.5], art: () => '<path d="M-55 -34.5L-42 -30.5L-55 -19.5" stroke="#e0464c" stroke-width="1.1" fill="none" stroke-linejoin="round"/>' },
+      mag: { box: [-44, -30, 26, 26], o: [-20, -10], art: (L) => `<path d="M-21 -10L-28 -17" stroke="#2b2238" stroke-width="5" stroke-linecap="round"/><path d="M-21 -10L-28 -17" stroke="#8a5a3c" stroke-width="2.6" stroke-linecap="round"/><circle cx="-33" cy="-22" r="6.4" ${kb_O('#dff6ff', 2.6)}/><path d="M-36.5 -24a4 4 0 0 1 3.4 -2.6" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round"/>${kb_mit(L, -20, -9.5)}` },
+      bulb: { box: [hx - 26, t - 6, 16, 18], o: [hx - 18, t + 8], art: () => `<path d="M${hx - 23} ${t - 2}l-2 -1.6M${hx - 13} ${t - 2}l2 -1.6M${hx - 18} ${t - 5}v-1.6" stroke="#ffc93c" stroke-width="1.5" stroke-linecap="round"/><circle cx="${hx - 18}" cy="${t + 3}" r="4.6" ${kb_O('#ffe066', 2)}/><rect x="${hx - 20}" y="${t + 7}" width="4" height="3" rx=".8" ${kb_O('#aab3c6', 1.6)}/>` },
+    }, beats: [
+      { f: kb_fb('think'), bd: kb_MO.lean, mag: [[0, { o: 0, y: 6 }], [0.15, { o: 1, y: 0 }], [0.45, { x: -5, r: -8 }], [0.75, { x: 2, r: 6 }], [1, {}]] },
+      { f: 'focus', bd: kb_MO.nod(1), mag: [[0, {}], [0.5, { x: -3, y: -6, r: -4 }], [1, { x: -3, y: -6, r: -4 }]], notes: [[0, { o: 0, s: 0.5 }], [0.3, { o: 1, s: 1.1 }], [0.42, { s: 1 }], [1, {}]] },
+      { f: kb_fb('think', 0.6), bd: kb_MO.still, mag: [[0, { x: -3, y: -6, r: -4 }], [1, { x: -3, y: -6, r: -4 }]], notes: 'still', note3: [[0, { o: 0, s: 0.4 }], [0.25, { o: 1, s: 1.1 }], [0.35, { s: 1 }], [1, {}]], string: [[0, { o: 0, s: 0.1 }], [0.45, { o: 1, s: 0.2 }], [0.85, { s: 1 }], [1, {}]] },
+      { f: [[0, 'surprised'], [0.35, 'happy']], bd: kb_MO.hop, notes: 'still', note3: 'still', string: 'still', bulb: [[0, { o: 0, s: 0.3 }], [0.2, { o: 1, s: 1.25 }], [0.32, { s: 1 }], [0.55, { s: 1.08 }], [0.7, { s: 1 }], [0.9, {}], [1, { o: 0 }]] },
+    ] }
+  },
+  test: (L, F, o) => {
+    const ring = (c, full) => `<circle cx="-30" cy="-46" r="5.4" fill="none" stroke="${kb_INK}" stroke-width="4.4"/><circle cx="-30" cy="-46" r="5.4" fill="none" stroke="#d3d9e6" stroke-width="2"/>` + (full ? `<circle cx="-30" cy="-46" r="5.4" fill="none" stroke="${c}" stroke-width="2.2"/>` : `<path d="M-30 -51.4a5.4 5.4 0 0 1 5.4 5.4" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round"/>`)
+    const els = {
+      flaskB: { box: [-46, -18, 16, 19], keep: 1, art: () => `<path d="M-41 -15h6M-40 -15v4.5l-4 8q-.8 2 1.4 2h9.2q2.2 0 1.4 -2l-4 -8V-15" ${kb_O('#eef8ff', 2)}/>` },
+      liquid: { box: [-44, -9, 12, 8], o: [-38, -1], art: () => '<path d="M-42.4 -6h8.8l2.6 5.1h-14z" fill="#7be08a"/>' },
+      flaskA: { box: [-34, -34, 16, 22], o: [-22, -16], art: (L) => `<path d="M-30 -31h5M-29.4 -31v5L-33 -19q-.6 1.6 1 1.6h7q1.6 0 1 -1.6l-3.6 -7v-5" ${kb_O('#eef8ff', 2)} transform="rotate(-30 -28 -24)"/><path d="M-31.5 -21.5l5.5 -3.2l2 3.4l-5.6 3.2z" fill="#7be08a"/>${kb_mit(L, -22.5, -16)}` },
+      drip: { box: [-40, -24, 6, 12], fx: 1, art: () => '<circle cx="-37" cy="-20" r="1.3" fill="#7be08a"/><circle cx="-37" cy="-15" r="1" fill="#7be08a"/>' },
+      spin: { box: [-37, -53, 14, 14], o: [-30, -46], art: () => ring('#f5a04a', 0) },
+      pass: { box: [-37, -53, 14, 14], art: () => ring('#2fc27a', 1) + '<path d="M-32.2 -46l1.6 1.7 3-3.4" stroke="#2fc27a" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' },
+      conf: { box: [-44, -60, 28, 20], fx: 1, art: () => kb_CONF(-34, -52) + kb_CONF(-24, -47) },
+    }
+    const pour = { f: kb_fb('focus'), bd: kb_MO.lean, flaskA: [[0, { o: 0, y: 6 }], [0.15, { o: 1, y: 0 }], [0.35, { r: -18 }], [0.8, { r: -22 }], [1, { r: 0 }]], drip: [[0, { o: 0 }], [0.35, { o: 0, y: -2 }], [0.5, { o: 1 }], [0.8, { o: 1, y: 3 }], [1, { o: 0, y: 4 }]], liquid: [[0, { sy: 0.4 }], [0.4, { sy: 0.4 }], [1, { sy: 1 }]] }
+    const wait = { f: kb_fb('focus', 0.5), bd: kb_MO.still, flaskA: [[0, {}], [0.2, { o: 0 }], [1, { o: 0 }]], spin: [[0, { o: 0, r: 0 }], [0.1, { o: 1 }], [1, { r: 540 }]], liquid: [[0, {}], [0.5, { sy: 1.06 }], [1, {}]] }
+    const win = { f: [[0, 'surprised'], [0.18, 'celebrate']], bd: kb_MO.jump, pass: kb_MO.show, conf: [[0, { o: 0, s: 0.3, y: 6 }], [0.25, { o: 1, s: 1.1, y: 0 }], [0.75, { o: 1, y: 3 }], [1, { o: 0, y: 6 }]], liquid: 'still' }
+    if (!o.fail) return { els, beats: [pour, wait, win, { f: kb_fb('happy', 0.5), bd: kb_MO.nod(2), pass: 'still', liquid: 'still' }] }
+    els.fail = { box: [-37, -53, 14, 14], art: () => `<circle cx="-30" cy="-46" r="5.6" ${kb_O('#ff5a5f', 2)}/><path d="M-32.2 -48.2l4.4 4.4M-27.8 -48.2l-4.4 4.4" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>` }
+    els.sweat = { box: [F.hx + 6, F.top + 2, 8, 10], art: () => `<path d="M${F.hx + 10} ${F.top + 3}q3 4 0 6.4q-3 -2.4 0 -6.4z" ${kb_O('#8fd8ff', 1.6)}/>` }
+    return { els, beats: [pour, wait,
+      { f: [[0, 'oops'], [0.35, 'worried']], bd: kb_MO.jitter, fail: kb_MO.show, sweat: [[0, { o: 0 }], [0.2, { o: 1, y: 0 }], [0.9, { o: 1, y: 5 }], [1, { o: 0, y: 6 }]], liquid: 'still' },
+      { ...wait, f: [[0, 'focus'], [0.6, 'blink'], [0.66, 'focus']] }, win] }
+  },
+  review: (L, F) => ({ els: {
+    clip: { box: [-40, -40, 22, 28], keep: 1, o: [-29, -16], art: (L) => `<g transform="rotate(-8 -29 -26)"><rect x="-38" y="-38" width="18" height="22" rx="2.2" ${kb_O('#c9925a', 2)}/><rect x="-36" y="-35" width="14" height="17" rx="1" fill="#fbfaf6"/><rect x="-32.5" y="-40" width="7" height="4" rx="1.3" ${kb_O('#6b7389', 1.4)}/><path d="M-30 -31h6M-30 -26h6M-30 -21h6" stroke="#9aa2b5" stroke-width="1.3" stroke-linecap="round"/></g>${kb_mit(L, -22, -15)}` },
+    t1: { box: [-38, -36, 6, 6], art: () => '<path d="M-36.6 -33.4l1.4 1.5 2.4 -2.9" stroke="#2fc27a" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" transform="rotate(-8 -29 -26)"/>' },
+    t2: { box: [-38, -31, 6, 6], art: () => '<path d="M-36.6 -28.4l1.4 1.5 2.4 -2.9" stroke="#2fc27a" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" transform="rotate(-8 -29 -26)"/>' },
+    t3: { box: [-38, -26, 6, 6], art: () => '<path d="M-36.6 -23.4l1.4 1.5 2.4 -2.9" stroke="#2fc27a" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" transform="rotate(-8 -29 -26)"/>' },
+    spin: { box: [-37, -56, 14, 14], o: [-30, -49], art: () => `<circle cx="-30" cy="-49" r="5" fill="none" stroke="${kb_INK}" stroke-width="4.2"/><circle cx="-30" cy="-49" r="5" fill="none" stroke="#d3d9e6" stroke-width="2"/><path d="M-30 -54a5 5 0 0 1 5 5" fill="none" stroke="#a78bfa" stroke-width="2.4" stroke-linecap="round"/>` },
+    conf: { box: [-44, -62, 28, 20], fx: 1, art: () => kb_CONF(-34, -54) + kb_CONF(-24, -49) },
+  }, beats: [
+    { f: kb_fb('focus'), bd: kb_MO.nod(2), clip: [[0, {}], [0.5, { y: -1, r: 2 }], [1, {}]], t1: [[0, { o: 0 }], [0.55, { o: 0, s: 0.3 }], [0.68, { o: 1, s: 1.3 }], [0.8, { s: 1 }], [1, {}]] },
+    { f: kb_fb('think', 0.4), bd: kb_MO.nod(2), t1: 'still', t2: [[0, { o: 0 }], [0.3, { o: 0, s: 0.3 }], [0.42, { o: 1, s: 1.3 }], [0.55, { s: 1 }], [1, {}]], t3: [[0, { o: 0 }], [0.75, { o: 0, s: 0.3 }], [0.86, { o: 1, s: 1.3 }], [1, { s: 1 }]] },
+    { f: 'focus', bd: kb_MO.still, t1: 'still', t2: 'still', t3: 'still', spin: [[0, { o: 0, r: 0 }], [0.1, { o: 1 }], [0.9, { o: 1, r: 420 }], [1, { o: 0, r: 460 }]] },
+    { f: [[0, 'surprised'], [0.15, 'happy']], bd: kb_MO.hop, t1: [[0, {}], [0.85, {}], [1, { o: 0 }]], t2: [[0, {}], [0.85, {}], [1, { o: 0 }]], t3: [[0, {}], [0.85, {}], [1, { o: 0 }]], conf: [[0, { o: 0, s: 0.3, y: 6 }], [0.25, { o: 1, s: 1.1, y: 0 }], [0.75, { o: 1, y: 3 }], [1, { o: 0, y: 6 }]] },
+  ] }),
+  ui: (L, F) => ({ els: {
+    easel: { box: [-56, -46, 30, 47], keep: 1, art: () => `<path d="M-49 0L-44 -20M-33 0L-38 -20M-41 0V-14" stroke="#2b2238" stroke-width="4" stroke-linecap="round"/><path d="M-49 0L-44 -20M-33 0L-38 -20M-41 0V-14" stroke="#b9835a" stroke-width="1.8" stroke-linecap="round"/><path d="M-52 -42L-31 -38V-17L-52 -21Z" ${kb_O('#fbfaf6')}/>` },
+    p1: { box: [-50, -40, 10, 9], art: () => '<path d="M-49 -38q4 -2 7 1q1 4 -3 5q-5 0 -4 -6z" fill="currentColor"/>' },
+    p2: { box: [-44, -34, 11, 10], art: () => '<path d="M-42 -32q5 -1 7 2q0 4 -4 4.5q-4 -.5 -3 -6.5z" fill="#ffd166"/>' },
+    p3: { box: [-50, -30, 10, 9], art: () => '<path d="M-48.5 -28.5q3.5 -1.5 6 .5q1 3.5 -2.5 4.6q-4.4 .4 -3.5 -5.1z" fill="#5fd3a8"/>' },
+    dot: { box: [-37, -30, 6, 6], art: () => '<circle cx="-34" cy="-27" r="1.6" fill="#ff5a5f"/>' },
+    brush: { box: [-38, -36, 22, 24], o: [-21, -14], art: (L) => `<path d="M-22 -15L-34 -30" stroke="#2b2238" stroke-width="4.4" stroke-linecap="round"/><path d="M-22 -15L-34 -30" stroke="#8a5a3c" stroke-width="2" stroke-linecap="round"/><path d="M-34 -30l-2.4 -3.4" stroke="#c7ccd8" stroke-width="3" stroke-linecap="round"/><path d="M-36.4 -33.4q-2.6 -4 -.4 -6q2.4 2.6 .4 6z" fill="currentColor" stroke="#2b2238" stroke-width="1"/>${kb_mit(L, -21, -14)}` },
+    drops: { box: [-48, -50, 20, 14], fx: 1, art: () => '<circle cx="-44" cy="-44" r="1.4" fill="currentColor"/><circle cx="-37" cy="-47" r="1.1" fill="#ffd166"/><circle cx="-32" cy="-42" r="1.2" fill="#5fd3a8"/>' },
+    spk: { box: [-42, -40, 12, 12], fx: 1, art: () => kb_SPARK(-36, -34, 1.2) },
+  }, beats: [
+    { f: kb_fb('focus'), bd: kb_MO.lean, brush: kb_rep(3, [[0, { r: 0 }], [0.5, { r: -14, x: -2, y: -2 }], [1, { r: 0 }]]), p1: [[0, { o: 0, sx: 0.2 }], [0.5, { o: 1, sx: 1 }], [1, {}]] },
+    { f: kb_fb('happy', 0.5), bd: kb_MO.tap(2), p1: 'still', brush: kb_rep(2, [[0, {}], [0.5, { r: 10, y: 3 }], [1, {}]]), p2: [[0, { o: 0, s: 0.3 }], [0.35, { o: 1, s: 1.1 }], [0.5, { s: 1 }], [1, {}]], p3: [[0, { o: 0 }], [0.55, { o: 0, s: 0.3 }], [0.8, { o: 1, s: 1.1 }], [1, { s: 1 }]], drops: [[0, { o: 0, y: 4 }], [0.3, { o: 1 }], [1, { o: 0, y: -6 }]] },
+    { f: kb_fb('think', 0.55), bd: kb_MO.step, p1: 'still', p2: 'still', p3: 'still', brush: [[0, {}], [0.25, { x: 5, y: 3, r: 18 }], [0.78, { x: 5, y: 3, r: 18 }], [1, {}]] },
+    { f: [[0, 'focus'], [0.5, 'wink']], bd: kb_MO.lean, p1: 'still', p2: 'still', p3: 'still', brush: [[0, {}], [0.35, { r: -10, x: -3 }], [0.45, { r: -12, x: -4 }], [0.55, { r: -10, x: -3 }], [1, {}]], dot: [[0, { o: 0 }], [0.44, { o: 0, s: 0.2 }], [0.5, { o: 1, s: 1.4 }], [0.6, { s: 1 }], [1, {}]], spk: [[0, { o: 0 }], [0.5, { o: 0, s: 0.3 }], [0.62, { o: 1, s: 1.2 }], [1, { o: 0, s: 0.8 }]] },
+  ] }),
+  docs: (L, F) => ({ els: {
+    rod: { box: [-52, -44, 28, 7], keep: 1, art: () => `<rect x="-50" y="-42" width="24" height="3.6" rx="1.8" ${kb_O('#b9835a', 2)}/>` },
+    paper: { box: [-48, -40, 20, 32], o: [-38, -40], art: () => `<path d="M-47 -40h18v26q-9 3 -18 0z" ${kb_O('#f6ecd2', 2)}/><path d="M-44 -34h12M-44 -30h10M-44 -26h12M-44 -22h8" stroke="#a08a63" stroke-width="1.3" stroke-linecap="round"/>` },
+    quill: { box: [-40, -40, 22, 26], o: [-22, -16], art: (L) => `<path d="M-23 -17L-35 -36q4 -1 6 3z" ${kb_O('#ffffff', 1.8)}/><path d="M-23 -17L-36 -34" stroke="#2b2238" stroke-width="1"/>${kb_mit(L, -22, -15)}` },
+    stamp: { box: [-48, -50, 16, 20], o: [-40, -32], art: () => `<rect x="-44" y="-49" width="8" height="9" rx="3" ${kb_O('#8a5a3c', 1.8)}/><rect x="-46" y="-40" width="12" height="5" rx="1.4" ${kb_O('#ff5a5f', 1.8)}/>` },
+    mark: { box: [-48, -26, 16, 12], art: () => '<rect x="-46" y="-24" width="12" height="7" rx="1.6" fill="none" stroke="#e0464c" stroke-width="1.6"/><path d="M-43.5 -20.5l1.6 1.6 3 -3.2" stroke="#e0464c" stroke-width="1.6" fill="none" stroke-linecap="round"/>' },
+    hit: { box: [-52, -30, 24, 12], fx: 1, art: () => kb_SPARK(-49, -24, 0.9) + kb_SPARK(-31, -25, 0.9) },
+  }, beats: [
+    { f: [[0, 'calm'], [0.5, 'focus']], bd: kb_MO.lean, paper: [[0, { sy: 0.06 }], [0.65, { sy: 1 }], [0.75, { sy: 0.97 }], [1, {}]], quill: [[0, { o: 0 }], [0.6, { o: 0, y: 4 }], [1, { o: 1, y: 0 }]] },
+    { f: kb_fb('focus'), bd: kb_MO.tap(3, 0.6), paper: 'still', quill: kb_rep(4, [[0, {}], [0.25, { x: -2, y: 1 }], [0.5, { x: -4 }], [0.75, { x: -2, y: 1 }], [1, {}]]) },
+    { f: kb_fb('think', 0.4), bd: kb_MO.back, paper: 'still', quill: [[0, {}], [0.3, { y: 2, r: 10 }], [0.7, { y: 2, r: 10 }], [1, { o: 0 }]] },
+    { f: [[0, 'focus'], [0.5, 'happy']], bd: kb_MO.tap(1, 1.3), paper: 'still', stamp: [[0, { o: 0, y: -8 }], [0.15, { o: 1, y: -8 }], [0.42, { y: 10, sy: 1 }], [0.48, { y: 10, sy: 0.8 }], [0.62, { y: 2 }], [0.85, { o: 1, y: -6 }], [1, { o: 0, y: -8 }]], mark: [[0, { o: 0 }], [0.46, { o: 0, s: 0.4 }], [0.52, { o: 1, s: 1.25 }], [0.62, { s: 1 }], [1, {}]], hit: [[0, { o: 0 }], [0.46, { o: 0, s: 0.4 }], [0.54, { o: 1, s: 1.2 }], [0.8, { o: 0 }], [1, { o: 0 }]] },
+  ] }),
+  ops: (L, F) => ({ els: {
+    belt: { box: [-58, -9, 40, 10], keep: 1, art: () => `<rect x="-56" y="-7" width="36" height="5.6" rx="2.8" ${kb_O('#5b6385', 2)}/><circle cx="-52.6" cy="-4.2" r="1.6" fill="#aab3c6"/><circle cx="-38" cy="-4.2" r="1.6" fill="#aab3c6"/><circle cx="-23.4" cy="-4.2" r="1.6" fill="#aab3c6"/>` },
+    box: { box: [-30, -18, 12, 12], art: () => `<rect x="-29" y="-17" width="10" height="9" rx="1.2" ${kb_O('#d9a066', 2)}/><path d="M-29 -13.5h10" stroke="#a8743f" stroke-width="1.1"/><rect x="-25.6" y="-17" width="3.2" height="3.4" fill="#f3d9a8"/>` },
+    bar: { box: [-56, -32, 26, 7], keep: 1, art: () => `<rect x="-55" y="-30.5" width="24" height="4.6" rx="2.3" ${kb_O('#2a2f3d', 1.8)}/>` },
+    fill: { box: [-54.4, -30, 23, 3.6], o: [-54.4, -28.2], art: () => '<rect x="-54.4" y="-29.6" width="22.8" height="2.8" rx="1.4" fill="currentColor"/>' },
+    rocket: { box: [-58, -26, 12, 20], o: [-52, -8], art: () => `<path d="M-52 -24q4 4 4 11v4h-8v-4q0 -7 4 -11z" ${kb_O('#eef1f8', 2)}/><circle cx="-52" cy="-16" r="1.8" ${kb_O('#6ed6e8', 1.2)}/><path d="M-56 -11l-2 4h2zM-48 -11l2 4h-2z" ${kb_O('#ff5a5f', 1.4)}/>` },
+    flame: { box: [-56, -10, 8, 9], o: [-52, -9], art: () => '<path d="M-54.4 -9h4.8l-2.4 7z" fill="#ffb23f"/><path d="M-53.2 -9h2.4l-1.2 3.6z" fill="#fff2a8"/>' },
+    smoke: { box: [-62, -8, 20, 9], fx: 1, art: () => '<circle cx="-57" cy="-3" r="3" fill="#d3d9e6"/><circle cx="-47" cy="-2.6" r="2.6" fill="#d3d9e6"/><circle cx="-52" cy="-1.6" r="2.2" fill="#e8ecf4"/>' },
+  }, beats: [
+    { f: kb_fb('focus'), bd: kb_MO.lean, box: [[0, { o: 0, y: -8 }], [0.2, { o: 1, y: 0, sy: 0.85 }], [0.3, { sy: 1 }], [1, { x: -12 }]] },
+    { f: kb_fb('think', 0.5), bd: kb_MO.still, box: [[0, { x: -12 }], [0.8, { x: -22, o: 1 }], [1, { x: -24, o: 0 }]], fill: [[0, { sx: 0.05 }], [0.7, { sx: 0.8 }], [1, { sx: 1 }]] },
+    { f: [[0, 'surprised'], [0.3, 'celebrate']], bd: kb_MO.jump, fill: 'still', rocket: [[0, { o: 0, s: 0.5 }], [0.12, { o: 1, s: 1 }], [0.3, { y: 0.6 }], [0.38, { y: -0.6 }], [0.45, { y: 0 }], [1, { y: -44, o: 0 }]], flame: [[0, { o: 0 }], [0.3, { o: 0 }], [0.4, { o: 1, sy: 1.3 }], [0.5, { sy: 0.8 }], [0.6, { sy: 1.4 }], [0.7, { sy: 0.9 }], [1, { y: -44, o: 0, sy: 1.5 }]], smoke: [[0, { o: 0 }], [0.38, { o: 0, s: 0.4 }], [0.55, { o: 1, s: 1 }], [1, { o: 0, s: 1.5 }]] },
+    { f: kb_fb('happy', 0.5), bd: kb_MO.nod(2), fill: [[0, {}], [0.8, {}], [1, { o: 0 }]] },
+  ] }),
+  chat: (L, F) => {
+    const x = F.fx - 30, y = F.ey - 26
+    return { els: {
+      bub: { box: [x, y, 22, 17], o: [x + 18, y + 15], art: () => `<path d="M${x + 4} ${y + 2}h14q3 0 3 3v5q0 3 -3 3h-3l3 3.2l-6 -3.2h-8q-3 0 -3 -3v-5q0 -3 3 -3z" ${kb_O('#ffffff', 2)}/>` },
+      d1: { box: [x + 5, y + 6, 4, 4], art: () => `<circle cx="${x + 7}" cy="${y + 8}" r="1.4" fill="#8a93a8"/>` },
+      d2: { box: [x + 9, y + 6, 4, 4], art: () => `<circle cx="${x + 11}" cy="${y + 8}" r="1.4" fill="#8a93a8"/>` },
+      d3: { box: [x + 13, y + 6, 4, 4], art: () => `<circle cx="${x + 15}" cy="${y + 8}" r="1.4" fill="#8a93a8"/>` },
+      rep: { box: [x - 4, y - 8, 18, 14], o: [x + 2, y + 5], art: () => `<path d="M${x - 1} ${y - 6}h12q3 0 3 3v4q0 3 -3 3h-9l-3 3v-3q-3 0 -3 -3v-4q0 -3 3 -3z" ${kb_O('#7ee2a8', 2)}/><path d="M${x + 5} ${y - 0.5}l-2.6 -2.4q-1 -1.4 .4 -2.3q1.2 -.6 2.2 .6q1 -1.2 2.2 -.6q1.4 .9 .4 2.3z" fill="#ff5a7a"/>` },
+      foot: { box: [-6, -4, 10, 6], o: [-1, 0], art: (L) => `<ellipse cx="-1" cy="-0.6" rx="3.8" ry="2.2" ${kb_O(L.color, 2.2)}/>` },
+    }, beats: [
+      { f: kb_fb('calm'), bd: kb_MO.sway(2), bub: kb_MO.show, d1: kb_rep(3, [[0, {}], [0.25, { y: -1.6 }], [0.5, {}], [1, {}]]), d2: kb_rep(3, [[0, {}], [0.25, {}], [0.5, { y: -1.6 }], [0.75, {}], [1, {}]]), d3: kb_rep(3, [[0, {}], [0.5, {}], [0.75, { y: -1.6 }], [1, {}]]) },
+      { f: 'think', bd: kb_MO.look, bub: 'still', d1: 'still', d2: 'still', d3: 'still' },
+      { f: [[0, 'surprised'], [0.25, 'happy']], bd: kb_MO.hop, rep: kb_MO.show },
+      { f: kb_fb('calm', 0.4), bd: kb_MO.sway(1), rep: [[0, {}], [0.7, {}], [1, { o: 0 }]], foot: kb_rep(4, [[0, {}], [0.3, { r: -16, y: -0.6 }], [0.6, {}], [1, {}]]) },
+    ] }
+  },
+  wait: (L, F, o) => { // agent waiting for you (?) or for an approval (!)
+    const hx = F.hx, t = F.top, ch = o.ov === '!' ? '!' : '?'
+    return { els: {
+      bub: { box: [hx - 14, t - 20, 16, 17], o: [hx - 4, t - 4], art: () => `<path d="M${hx - 11} ${t - 18}h11q3 0 3 3v6q0 3 -3 3h-3l-2 3l-1 -3h-5q-3 0 -3 -3v-6q0 -3 3 -3z" ${kb_O(ch === '!' ? '#f5a04a' : '#8fb8ff', 2)}/>` + (ch === '!' ? `<path d="M${hx - 5.5} ${t - 15.5}v5" stroke="${kb_INK}" stroke-width="2.2" stroke-linecap="round"/><circle cx="${hx - 5.5}" cy="${t - 7.4}" r="1.2" fill="${kb_INK}"/>` : kb_QM(hx - 5.8, t - 11, 0.8)) },
+      foot: { box: [-6, -4, 10, 6], o: [-1, 0], art: (L) => `<ellipse cx="-1" cy="-0.6" rx="3.8" ry="2.2" ${kb_O(L.color, 2.2)}/>` },
+    }, beats: [
+      { f: kb_fb(ch === '!' ? 'worried' : 'think'), bd: kb_MO.still, bub: [[0, { o: 0, s: 0.4 }], [0.15, { o: 1, s: 1.1 }], [0.25, { s: 1 }], [0.6, { y: -1.2 }], [1, {}]] },
+      { f: 'think', bd: kb_MO.look, bub: [[0, {}], [0.5, { y: -1.2 }], [1, {}]] },
+      { f: kb_fb('calm', 0.4), bd: kb_MO.still, bub: [[0, {}], [0.5, { y: -1.2 }], [1, {}]], foot: kb_rep(4, [[0, {}], [0.3, { r: -16, y: -0.6 }], [0.6, {}], [1, {}]]) },
+      { f: [[0, 'sleepy'], [0.6, 'calm']], bd: kb_MO.sigh, bub: [[0, {}], [0.5, { y: -1.2 }], [1, {}]] },
+    ] }
+  },
+  stuck: (L, F) => { // long think with nothing happening: head scratch + "?" cloud
+    const hx = F.hx, t = F.top
+    return { els: {
+      cloud: { box: [hx - 4, t - 22, 20, 17], o: [hx + 2, t - 6], art: () => `<path d="M${hx + 1} ${t - 8}q-4 0 -3.4 -3.6q-2 -4 2.4 -5.4q1.4 -4 6 -2.6q3.4 -2.2 6 1q4 .6 3 4.6q1.4 3.6 -2.6 4.4q-2 2 -5 .8q-3 1.6 -6.4 .8z" ${kb_O('#ffffff', 2)}/><circle cx="${hx - 1}" cy="${t - 5}" r="1.4" ${kb_O('#ffffff', 1.4)}/>` + kb_QM(hx + 7, t - 13, 0.85) },
+      scr: { box: [hx - 4, t - 2, 9, 9], o: [hx, t + 2], art: (L) => kb_mit(L, hx + 0.5, t + 2.5, 3) },
+    }, beats: [
+      { f: kb_fb('confused'), bd: kb_MO.still, cloud: [[0, { o: 0, s: 0.3 }], [0.2, { o: 1, s: 1.08 }], [0.3, { s: 1 }], [1, {}]], scr: [[0, { o: 0, y: 6 }], [0.2, { o: 1, y: 0 }], ...kb_rep(5, [[0, { x: -1.4 }], [0.5, { x: 1.4, y: -0.6 }], [1, { x: -1.4 }]]).map(([u, s]) => [0.2 + u * 0.8, s])] },
+      { f: 'worried', bd: kb_MO.jitter, cloud: [[0, {}], [0.5, { s: 1.08 }], [1, {}]], scr: kb_rep(6, [[0, { x: -1.4 }], [0.5, { x: 1.4, y: -0.6 }], [1, { x: -1.4 }]]) },
+      { f: [[0, 'sleepy'], [0.7, 'blink']], bd: kb_MO.sigh, cloud: [[0, {}], [0.8, { o: 1 }], [1, { o: 0, y: -3 }]] },
+      { f: kb_fb('focus'), bd: kb_MO.lean },
+    ] }
+  },
+}
+/** Persona / state beats inserted into a scene (work styles + fatigue + flourish + deep focus). */
+function kb_scMods(sc, L, F, o) {
+  const hx = F.hx, t = F.top, B = sc.beats
+  if (o.deep) { // deep focus: headphones + a soft glow ring, no chin-rubbing breaks
+    sc.els.halo = { box: [-26, -56, 52, 58], keep: 1, z: 'back', art: () => '<circle cx="0" cy="-26" r="25" fill="#ffe9a8" opacity=".2"/><circle cx="0" cy="-26" r="18" fill="#fff4cc" opacity=".2"/>' }
+    if (L.head !== 'headphones') sc.els.hp = { box: [-32, -60, 64, 66], keep: 1, bd: 1, art: (L, F) => kb_over({ ...L, head: 'headphones', face: 'none', accCol: '#3d7bff' }, F, kb_ol(L.color)) }
+    for (const b of B) { b.halo = kb_MO.pulse; if (b.f === 'think' || (Array.isArray(b.f) && b.f.some((s) => s[1] === 'think'))) { b.f = kb_fb('focus'); b.bd = kb_MO.tap(5); b.handR = undefined } }
+  }
+  if (o.ws === 'meti') { // soi lại: a second look through a small loupe before finishing
+    sc.els.loupe = { box: [F.fx - 18, F.ey - 10, 16, 16], o: [F.fx - 6, F.ey + 4], art: (L) => `<circle cx="${F.fx - 11}" cy="${F.ey - 3}" r="4.4" ${kb_O('#dff6ff', 2)}/><path d="M${F.fx - 8} ${F.ey + 0.4}l3 3.4" stroke="${kb_INK}" stroke-width="2.6" stroke-linecap="round"/>${kb_mit(L, F.fx - 5, F.ey + 4, 2.8)}` }
+    B.splice(B.length - 1, 0, { f: kb_fb('think', 0.55), bd: kb_MO.lean, loupe: [[0, { o: 0, y: 6 }], [0.2, { o: 1, y: 0 }], [0.45, { x: -1.6 }], [0.7, { x: 1.2 }], [0.88, { o: 1 }], [1, { o: 0, y: 4 }]] })
+  } else if (o.ws === 'hasty') { // vội: papers fly, "oops"
+    sc.els.sheets = { box: [-50, -44, 30, 26], fx: 0, art: () => `<rect x="-46" y="-40" width="8" height="10" ${kb_O('#fbfaf6', 1.6)} transform="rotate(-18 -42 -35)"/><rect x="-32" y="-34" width="8" height="10" ${kb_O('#fbfaf6', 1.6)} transform="rotate(14 -28 -29)"/>` }
+    B.splice(1, 0, { f: [[0, 'oops'], [0.6, 'surprised'], [0.8, 'happy']], bd: kb_MO.jump, sheets: [[0, { o: 0, y: 10, s: 0.5 }], [0.25, { o: 1, y: -2, s: 1, r: -10 }], [0.7, { y: 2, r: 12 }], [1, { o: 0, y: 8, r: 20 }]] })
+  } else if (o.ws === 'chill') { // chill: a coffee by the side, a slow sip
+    sc.els.cup = { box: [14, -13, 13, 14], o: [20, -6], keep: 1, art: () => `<path d="M16 -11h8l-1 9.4q-.3 1.4 -1.6 1.4h-2.8q-1.3 0 -1.6 -1.4z" ${kb_O('#ffffff', 1.8)}/><path d="M24 -9q3.4 0 3 2.6q-.4 2 -3.4 2" fill="none" stroke="${kb_INK}" stroke-width="1.5"/><path d="M16.6 -9.4h6.8" stroke="#7a4b2e" stroke-width="1.8"/>` }
+    sc.els.steam = { box: [16, -22, 8, 10], fx: 1, art: () => '<path d="M18.4 -14q-1.4 -2 0 -4M21.4 -14q-1.4 -2 0 -4" stroke="#c9cfdc" stroke-width="1.2" fill="none" stroke-linecap="round"/>' }
+    const sip = [[0, {}], [0.3, { x: -2, y: F.ey + 12 }], [0.7, { x: -2, y: F.ey + 12, r: -22 }], [1, {}]]
+    B.splice(B.length - 1, 0, { f: [[0, 'calm'], [0.3, 'blink'], [0.75, 'happy']], bd: kb_MO.back, cup: sip, steam: sip.map(([u, s]) => [u, { ...s, r: 0 }]) })
+    for (const b of B) b.steam ??= kb_MO.rise(1)
+  } else if (o.ws === 'anx') { // lo âu: sweat drop, glances at the clock
+    sc.els.drop = { box: [hx + 6, t + 1, 8, 10], fx: 1, art: () => `<path d="M${hx + 10} ${t + 2}q3 4 0 6.4q-3 -2.4 0 -6.4z" ${kb_O('#8fd8ff', 1.6)}/>` }
+    sc.els.clock = { box: [hx - 18, t - 16, 14, 14], o: [hx - 11, t - 9], art: () => `<circle cx="${hx - 11}" cy="${t - 9}" r="5.4" ${kb_O('#ffffff', 2)}/><path d="M${hx - 11} ${t - 12}v3h2.6" stroke="${kb_INK}" stroke-width="1.5" fill="none" stroke-linecap="round"/>` }
+    B.splice(B.length - 1, 0, { f: [[0, 'worried'], [0.5, 'oops'], [0.7, 'worried']], bd: kb_MO.jitter, clock: [[0, { o: 0, s: 0.4 }], [0.18, { o: 1, s: 1.15 }], [0.28, { s: 1 }], [0.5, { r: 8 }], [0.6, { r: -8 }], [0.7, { r: 0 }], [1, { o: 0 }]] })
+    for (const b of B) b.drop ??= [[0, { o: 0 }], [0.5, { o: 0 }], [0.62, { o: 1 }], [0.95, { o: 1, y: 5 }], [1, { o: 0, y: 6 }]]
+  }
+  if (o.tired) { // làm lâu: a yawn beat, "z"
+    sc.els.zz = { box: [hx + 2, t - 18, 14, 16], fx: 1, art: () => `<text x="${hx + 4}" y="${t - 6}" font-size="7" font-weight="800" fill="#9aa2b5" font-family="system-ui">z</text><text x="${hx + 9}" y="${t - 12}" font-size="5" font-weight="800" fill="#9aa2b5" font-family="system-ui">z</text>` }
+    B.splice(B.length - 1, 0, { f: [[0, 'calm'], [0.2, 'sleepy'], [0.85, 'blink']], bd: kb_MO.yawn, zz: [[0, { o: 0, y: 4 }], [0.3, { o: 1 }], [1, { o: 0, y: -6 }]] })
+  }
+  if (o.near) { // sắp xong: a flourish
+    sc.els.star = { box: [hx - 14, t - 14, 28, 16], fx: 1, art: () => kb_SPARK(hx - 9, t - 6, 1.3) + kb_SPARK(hx + 8, t - 9, 1) + kb_SPARK(hx, t - 11, 0.8) }
+    const last = B[B.length - 1]; last.f = [[0, 'happy'], [0.4, 'celebrate']]; last.bd = kb_MO.jump; last.star = kb_POP
+  }
+  return sc
+}
+const kb_scDone = new Map() // variant key → { cls, nb }
+let kb_scSheet = null
+const kb_tf = (s, w, h) => `translate(${(100 * (s.x ?? 0) / w).toFixed(2)}%, ${(100 * (s.y ?? 0) / h).toFixed(2)}%) rotate(${s.r ?? 0}deg) scale(${+((s.s ?? 1) * (s.sx ?? 1)).toFixed(3)}, ${+((s.s ?? 1) * (s.sy ?? 1)).toFixed(3)})`
+/** Compile a scene variant into CSS keyframes (once per key). Returns { cls, nb }. */
+function kb_scCompile(key, sc) {
+  let C = kb_scDone.get(key)
+  if (C) return C
+  const anim = new Set(), B = sc.beats.length, cls = 'kb-S' + kb_scDone.size, eps = 0.15 / B, P = (b, u) => 100 * (b + u) / B, rules = [`.${cls}{--nb:${B}}`]
+  const kf = (id, stops) => { stops.sort((a, b) => a[0] - b[0]); stops.push([100, stops[0][1]]); rules.push(`@keyframes ${cls}-${id}{${stops.map(([p, v]) => `${Math.min(100, Math.max(0, p)).toFixed(2)}%{${v}}`).join('')}}.${cls} .kb-k-${id}{animation-name:${cls}-${id}}`) }
+  for (const [id, E] of Object.entries(sc.els)) {
+    const [, , w, h] = E.box, hid = `transform:${kb_tf({}, w, h)};opacity:0`, st = []
+    let moves = false
+    for (let b = 0; b < B; b++) {
+      let m = sc.beats[b][id]
+      if (m === undefined) m = E.keep ? 'still' : null
+      if (typeof m === 'string') m = kb_MO[m]
+      if (m !== kb_MO.still && m) moves = true
+      if (!m) { st.push([P(b, 0), hid], [P(b, 1) - eps, hid]); if (E.keep) moves = true; continue }
+      m.forEach(([u, s]) => st.push([u >= 1 ? P(b, 1) - eps : P(b, u), `transform:${kb_tf(s, w, h)};opacity:${s.o ?? 1}`]))
+    }
+    if (moves || !E.keep) { anim.add(id); kf(id, st) }
+  }
+  const faces = new Set()
+  for (const b of sc.beats) for (const [, e] of Array.isArray(b.f) ? b.f : [[0, b.f ?? 'calm']]) faces.add(e)
+  if (faces.size > 1) for (const e of faces) {
+    const st = []
+    sc.beats.forEach((b, i) => { const seg = Array.isArray(b.f) ? b.f : [[0, b.f ?? 'calm']]; seg.forEach(([u, x], k) => { const v = `opacity:${x === e ? 1 : 0}`; st.push([P(i, u), v], [P(i, seg[k + 1]?.[0] ?? 1) - eps, v]) }) })
+    kf('f-' + e, st)
+  }
+  kb_scSheet ??= document.head.appendChild(document.createElement('style'))
+  kb_scSheet.textContent += rules.join('\n') + '\n'
+  C = { cls, nb: B, anim, faces: [...faces] }
+  kb_scDone.set(key, C)
+  return C
+}
+const kb_pct = (b) => `left:${((b[0] + 32) / 64 * 100).toFixed(3)}%;top:${((b[1] + 60) / 66 * 100).toFixed(3)}%;width:${(b[2] / 64 * 100).toFixed(3)}%;height:${(b[3] / 66 * 100).toFixed(3)}%`
+/** Which scene a seated mascot plays: live tool first (Read/Grep → reading, Edit/Write → editing, test commands → test, deploy/build → ops), then the card kind. */
+function kb_scPick(t, a, st) {
+  if (a?.state === 'waiting' || a?.state === 'blocked') return 'wait'
+  if (st === 'review') return 'review'
+  const tool = String(a?.tool ?? ''), inp = String(a?.toolInput ?? ''), kind = kb_KIND[t.kind] ? t.kind : 'code'
+  if (/^Bash/.test(tool) && /\b(test|jest|vitest|pytest|mocha)\b/.test(inp)) return 'test'
+  if (/^Bash/.test(tool) && /\b(deploy|docker|build|release|publish|push|kubectl)\b/.test(inp)) return 'ops'
+  if (/^Web/.test(tool)) return 'research'
+  if (/^(Read|Grep|Glob|LS|NotebookRead)/.test(tool)) return kind === 'research' || kind === 'docs' ? 'research' : 'codeRead'
+  if (!tool && a?.state === 'working' && t.started && kb_now() - (t.moved ?? t.started) > 9e5) return 'stuck' // > 15 min in the column, no tool running
+  return { code: 'codeEdit', fix: 'fix', research: 'research', ui: 'ui', test: 'test', docs: 'docs', ops: 'ops', chat: 'chat' }[kind] ?? 'codeEdit'
+}
+// layout nudges (units) so nothing climbs into the title row: '*' = every element of the scene
+const kb_SHIFT = { ui: { '*': [2, 8] }, docs: { '*': [6, 8] }, chat: { bub: [2, 15], d1: [2, 15], d2: [2, 15], d3: [2, 15], rep: [0, 31] }, wait: { bub: [-10, 15] }, stuck: { cloud: [-22, 15] },
+  _: { clock: [-6, 11], zz: [8, 15], star: [0, 9], bulb: [0, 0] } }
+const kb_scHold = new Map() // mid → { sc, id, at }: the scene it plays and since when
 function kb_sit(t, L, mid, st) {
-  const kind = st === 'review' ? 'review' : kb_SIT[t.kind] !== undefined ? t.kind : 'code', a = kb_rp ? null : kb_byId.get(t.agent) ?? (mid.includes('#') ? null : kb_byId.get(mid))
-  const ov = a?.state === 'blocked' ? '!' : a?.state === 'waiting' ? '?' : '', long = !!t.started && kb_now() - t.started > 6e5
-  const h = kb_mix('sit·' + mid), d = (1.2 + (h % 600) / 1000).toFixed(2), dl = (((h >>> 10) % 1000) / 1000 * 3).toFixed(2)
+  const a = kb_rp ? null : kb_byId.get(t.agent) ?? (mid.includes('#') ? null : kb_byId.get(mid)), el = t.started ? kb_now() - t.started : 0
+  let sc = kb_scPick(t, a, st)
+  const hold = kb_scHold.get(mid), now = performance.now()
+  if (hold && hold.id === t.id && hold.sc !== sc && sc !== 'wait' && hold.sc !== 'wait' && now - hold.at < 8000) sc = hold.sc // a scene plays ≥ 8 s before the live tool may switch it
+  else if (!hold || hold.sc !== sc || hold.id !== t.id) kb_scHold.set(mid, { sc, id: t.id, at: now })
+  const ov = a?.state === 'blocked' ? '!' : a?.state === 'waiting' ? '?' : '', ck = kb_chkInfo.get(t.key) ?? kb_splitInfo.get(t.key)
+  const o = { ws: L.pers.ws ?? 'meti', ov, tired: el > 6e5, near: !!ck && ck.n >= 2 && ck.d / ck.n >= 0.75, fail: kb_mix('fail·' + t.id) % 3 === 0,
+    deep: (sc === 'codeEdit' || sc === 'fix') && el > 18e4 && el <= 6e5 }
+  if (sc === 'wait' || sc === 'stuck') o.ws = o.tired = o.near = false
+  const h = kb_mix('sit·' + mid), bt = 1.3 * { hasty: 0.74, meti: 1.18, chill: 1.1, anx: 0.94 }[o.ws || 'meti'] * (o.tired ? 1.35 : 1) * (o.near ? 0.85 : 1) * (0.92 + (h % 160) / 1000)
+  const key = [sc, L.shape, o.ws, o.ov, o.tired, o.near, sc === 'test' && o.fail, o.deep].join('|')
   return {
-    key: [mid, kind, ov, long].join(),
-    html: () => `<div class="kb-sit kb-w-${kind}${ov ? ' kb-ov' : ''}${long ? ' kb-long' : ''}" style="--d:${d}s;--dl:-${dl}s" aria-hidden="true">` +
-      `<div class="kb-bd">${kb_svg(L, kb_FB, '', ov === '?' ? 'ask' : ov === '!' ? 'worry' : kind === 'chat' ? 'happy' : long ? 'calm' : 'focus')}${kb_sitProp(kind, L)}</div><i class="kb-fx"></i><i class="kb-fx kb-fx2"></i>${kind === 'review' ? '<i class="kb-fx kb-fx3"></i>' : ''}${kind === 'chat' ? '<i class="kb-dots"><b></b><b></b><b></b></i>' : ''}${ov ? `<i class="kb-bub">${ov}</i>` : ''}</div>`,
+    key: [mid, key].join(),
+    html: () => {
+      const F = kb_fam(L.shape, 1), S = kb_scMods(kb_SCN[sc](L, F, o), L, F, o)
+      for (const [id, E] of Object.entries(S.els)) E.d = kb_SHIFT[sc]?.[id] ?? kb_SHIFT[sc]?.['*'] ?? kb_SHIFT._[id]
+      S.els.bd = { box: [-32, -60, 64, 66], o: [0, 0], keep: 1, body: 1 }
+      const C = kb_scCompile(key, S)
+      const dl = ((h >>> 10) % 1000) / 1000 * C.nb * bt
+      const el2 = (id, E) => { // E.d nudges box + art together (origins are relative to the box, so they follow)
+        const [dx, dy] = E.d ?? [0, 0], b = [E.box[0] + dx, E.box[1] + dy, E.box[2], E.box[3]]
+        return `<i class="kb-x${C.anim.has(id) ? ' kb-k kb-k-' + id : ''}${E.fx ? ' kb-fxp' : ''}" style="${kb_pct(b)};transform-origin:${E.o ? `${((E.o[0] - E.box[0]) / E.box[2] * 100).toFixed(1)}% ${((E.o[1] - E.box[1]) / E.box[3] * 100).toFixed(1)}%` : '50% 50%'}"><svg viewBox="${b.join(' ')}">${E.d ? `<g transform="translate(${dx} ${dy})">${E.art(L, F)}</g>` : E.art(L, F)}</svg></i>`
+      }
+      const E = Object.entries(S.els).filter(([, e]) => !e.body), back = E.filter(([, e]) => e.z === 'back'), inBd = E.filter(([, e]) => e.bd), front = E.filter(([, e]) => !e.bd && e.z !== 'back')
+      const faces = C.faces.length > 1 ? C.faces.map((e) => kb_seatFace(L, e, `kb-fc kb-k kb-k-f-${e}`)).join('') : kb_seatFace(L, C.faces[0], 'kb-fc')
+      return `<div class="kb-sit ${C.cls}" style="--bt:${bt.toFixed(3)}s;--dl:-${dl.toFixed(2)}s" aria-hidden="true"><div class="kb-stg">` +
+        back.map(([id, e]) => el2(id, e)).join('') + `<div class="kb-bd${C.anim.has('bd') ? ' kb-k kb-k-bd' : ''}">${kb_seatBody(L)}${faces}${kb_seatOver(L)}${inBd.map(([id, e]) => el2(id, e)).join('')}</div>` +
+        front.map(([id, e]) => el2(id, e)).join('') + `</div></div>`
+    },
   }
 }
-/** The held tool as its own small SVG, positioned so its grip sits where kb_PROPS puts it on the body (box = 60×60 units around the grip). */
-function kb_sitProp(kind, L) {
-  const P = kb_SIT[kind] && kb_PROPS[kb_SIT[kind]](kb_SHAPES[L.shape]), m = P && P.match(/^<g transform="translate\(([-\d.]+) ([-\d.]+)\)">([\s\S]*)<\/g>$/)
-  if (!m) return ''
-  return `<i class="kb-pp" style="left:${((+m[1] + 2) / 64 * 100).toFixed(2)}%;top:${((+m[2] + 30) / 66 * 100).toFixed(2)}%"><svg viewBox="-30 -30 60 60">${m[3]}</svg>${kind === 'code' ? '<i class="kb-glw"></i>' : ''}</i>`
-}
+
 function kb_card(t) {
   let el = kb_cards.get(t.id)
   if (!el) {
@@ -668,11 +1077,12 @@ function kb_dock() {
     if (!s) {
       const slot = document.createElement('button')
       slot.className = 'kb-agent'; slot.dataset.id = a.id; slot.style.setProperty('--lc', L.color)
-      slot.innerHTML = `<span class="kb-seat">${kb_svg(L, kb_DW)}<i class="kb-badge"></i></span><span class="kb-a-txt"><span class="kb-a-row"><b class="kb-a-name"></b><span class="kb-a-cli"></span></span><span class="kb-a-now"></span></span>`
+      slot.innerHTML = `<span class="kb-seat">${kb_svg(L, kb_DW)}<i class="kb-badge"></i><i class="kb-wave"></i><i class="kb-zs"><b>z</b><b>z</b><b>Z</b></i></span><span class="kb-a-txt"><span class="kb-a-row"><b class="kb-a-name"></b><span class="kb-a-cli"></span></span><span class="kb-a-now"></span></span>`
       slot.style.setProperty('--bd', `-${(kb_mix('br·' + a.id) % 3000) / 1000}s`)
       s = { slot, rig: kb_rig(kb_q$('svg', slot), L), sig: '' }
       s.rig.css = true
       kb_slots.set(a.id, s)
+      if (kb_ready && a.state !== 'gone' && !kb_rp) { slot.classList.add('kb-hi'); s.hi = true; s.rig.mood = 'happy'; setTimeout(() => { s.hi = false; s.slot.classList.remove('kb-hi'); s.rig.mood = null; s.rig.last = '' }, 2600) } // a new CLI waves hello
     }
     keep.add(a.id)
     if (list.children[i] !== s.slot) list.insertBefore(s.slot, list.children[i] ?? null)
@@ -680,12 +1090,13 @@ function kb_dock() {
     const act = kb_activity(a), seatKey = kb_tasks.get(kb_seats.get(a.id))?.key, away = kb_out.has(a.id) || !!seatKey
     const seatSt = kb_shown.get(kb_seats.get(a.id)), seatT = kb_tasks.get(kb_seats.get(a.id))
     const now = a.state === 'gone' ? 'Đã đóng' : seatKey ? `${seatSt === 'review' ? 'Đang kiểm tra' : seatT?.check ? 'Đang làm mục' : 'Đang làm'} ${seatKey}` : kb_out.has(a.id) ? 'Đang chạy trên bảng' : cur ? `${cur.key} · ${act ?? 'đang xử lý'}` : a.state === 'working' ? act : st[0]
+    if (a.state === 'gone' && s.rig.state && s.rig.state !== 'gone' && kb_ready && !kb_rp) { s.slot.classList.add('kb-bye'); setTimeout(() => s.slot.classList.remove('kb-bye'), 3200) } // CLI closed: yawn, drift off, z z
     s.rig.away = away; s.card = kb_seats.get(a.id) ?? null
     s.rig.state = a.state; s.rig.work = kb_workOf(a, cur?.kind)
     const sig = [a.title, a.type, a.state, now, on, !!kb_filter, away].join('|')
     if (sig === s.sig) return
     s.sig = sig
-    s.slot.className = `kb-agent kb-st-${st[1]}` + (on ? '' : ' kb-off') + (kb_filter && on ? ' kb-pick' : '') + (s.rig.away ? ' kb-away' : '')
+    s.slot.className = `kb-agent kb-st-${st[1]}` + (on ? '' : ' kb-off') + (kb_filter && on ? ' kb-pick' : '') + (s.rig.away ? ' kb-away' : '') + (s.hi ? ' kb-hi' : '') + (s.slot.classList.contains('kb-bye') ? ' kb-bye' : '')
     s.slot.setAttribute('aria-pressed', String(!!kb_filter && on))
     s.slot.title = `${L.name} — ${a.title ?? a.id}${a.ws ? ' · ' + a.ws : ''}\nTính cách: ${L.pers.t}, ${L.flavor}${seatKey ? `\nBấm mascot để tới thẻ ${seatKey}` : ''}\nBấm để ${!kb_filter ? 'chỉ xem CLI này' : on ? 'bỏ khỏi bộ lọc' : 'thêm vào bộ lọc'}`
     kb_q$('.kb-a-name', s.slot).textContent = L.name
@@ -742,6 +1153,37 @@ function kb_streak(x, y, dir, s = 1, a = 1) { // skid / brake marks: elongated p
   const w = (14 + Math.random() * 10) * s
   kb_fx('kb-streak', x - dir * 12 * s, y - 2 - Math.random() * 4 * s, [{ transform: 'translate(-50%,-50%) scaleX(.35)', opacity: 0.75 * a }, { transform: `translate(calc(-50% - ${dir * (22 + Math.random() * 14) * s}px), calc(-50% - ${3 * s}px)) scaleX(1.3)`, opacity: 0 }], 360 + Math.random() * 120, `width:${w}px;height:${3.5 * s}px`)
 }
+/** Small crisp particles (squares / diamonds) in a colour, e.g. the card's kind colour on impact. */
+function kb_bits(x, y, color, n = 6, s = 1) {
+  for (let i = 0; i < n; i++) {
+    const a = -Math.PI * (0.1 + 0.8 * i / Math.max(1, n - 1)), d = (14 + Math.random() * 14) * s, z = (2.5 + Math.random() * 2) * s
+    kb_fx('kb-bit', x, y, [{ transform: 'translate(-50%,-50%) rotate(45deg) scale(1)', opacity: 1 }, { transform: `translate(calc(-50% + ${(Math.cos(a) * d).toFixed(1)}px), calc(-50% + ${(Math.sin(a) * d + 10 * s).toFixed(1)}px)) rotate(225deg) scale(.4)`, opacity: 0 }], 420 + Math.random() * 160, `width:${z.toFixed(1)}px;height:${z.toFixed(1)}px;background:${color}`)
+  }
+}
+/** Card micro-bounce when a mascot lands on it (additive WAAPI: composes with a running FLIP transform). */
+function kb_bump(el, f) {
+  if (!el?.isConnected || kb_rm()) return
+  el.animate([{ transform: 'none' }, { transform: 'translateY(2.5px) scale(1.012, .975)' }, { transform: 'translateY(-1px)' }, { transform: 'none' }], { duration: 340, easing: 'ease-out', composite: 'add' })
+  if (f) kb_bits(f.x, f.y, getComputedStyle(el).getPropertyValue('--kc').trim() || '#ffd27a', kb_lv === 'high' ? 8 : 5, Math.max(0.7, f.s * 2.2))
+}
+/** Motion trail on a fast hop: a fading smear of the mascot's colour along the velocity. */
+function kb_trail(f) {
+  const r = f.rig, v = Math.hypot(r.vx, r.vy), sz = 60 * f.s
+  kb_fx('kb-trail', f.x, f.y - 50 * f.s, [{ transform: `translate(-50%,-50%) rotate(${Math.atan2(r.vy, r.vx).toFixed(2)}rad) scale(${Math.min(2.2, v / 700).toFixed(2)}, .7)`, opacity: 0.38 }, { transform: `translate(-50%,-50%) rotate(${Math.atan2(r.vy, r.vx).toFixed(2)}rad) scale(.4, .3)`, opacity: 0 }], 260, `width:${sz.toFixed(0)}px;height:${sz.toFixed(0)}px;background:${r.L.color}`, 'ease-out')
+}
+/** Done celebration variety pack: jump, spin, trophy, fireworks, dance (one per trip, seeded). */
+function* kb_celebrate(f, rng) {
+  const k = ['jump', 'spin', 'trophy', 'fireworks', 'dance'][Math.floor(rng() * 5)], p = { x: f.x, y: f.y }, hop = (h, d, o = {}) => kb_hop(f, () => p, { h: h * f.hop, dur: d / f.sp, ease: (u) => u, ...o })
+  f.rig.mood = 'happy'
+  if (k === 'spin') { yield* kb_crouch(f, 0.06); kb_land(f, yield* hop(30, 0.36, { spin: rng() < 0.5 ? 360 : -360 }), 0) }
+  else if (k === 'trophy' || k === 'fireworks') {
+    const h = kb_head(f)
+    if (k === 'trophy') kb_fx('kb-trophy', h.x, h.y, [{ transform: 'translate(-50%,-50%) translateY(8px) scale(.3)', opacity: 0 }, { transform: 'translate(-50%,-50%) translateY(-10px) scale(1.15)', opacity: 1, offset: 0.3 }, { transform: 'translate(-50%,-50%) translateY(-14px) scale(1)', opacity: 1, offset: 0.8 }, { transform: 'translate(-50%,-50%) translateY(-18px) scale(.9)', opacity: 0 }], 1000)
+    else for (let i = 0; i < 3; i++) setTimeout(() => kb_bits(h.x + (i - 1) * 16, h.y - 12 - (i % 2) * 8, ['#ffd166', '#ff6fb5', '#6ed6e8'][i], 9, 1.1), i * 160)
+    yield* kb_crouch(f, 0.05); kb_land(f, yield* hop(16, 0.24), 0); yield* kb_wait(0.25)
+  } else if (k === 'dance') for (let i = 0; i < 3; i++) { f.rig.face2.t = i % 2 ? -1 : 1; f.rig.wob.v += (i % 2 ? -1 : 1) * 120; kb_land(f, yield* hop(10, 0.16), 0) }
+  else { yield* kb_crouch(f, 0.05); kb_land(f, yield* hop(22, 0.26), 0) }
+}
 function kb_sparkle(el, cancel) {
   const r = kb_rect(el)
   if (cancel) { kb_dust(r.x + r.w / 2, r.y + r.h / 2, 2); return }
@@ -756,8 +1198,8 @@ function kb_sparkle(el, cancel) {
 // ---------- motion: hops, styles, legs ----------
 function kb_rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } } // mulberry32
 const kb_STYLE_K = ['calm', 'rush', 'chill', 'brake', 'slide']
-const kb_STYLE_W = { 'Nhanh nhảu': [0, 4, 0, 2, 3], 'Hăng hái': [0, 3, 1, 2, 3], 'Cẩn thận': [4, 0, 1, 3, 0], 'Điềm tĩnh': [3, 0, 3, 1, 0],
-  'Tỉ mỉ': [4, 1, 0, 3, 1], 'Lạc quan': [1, 1, 4, 0, 3], 'Tò mò': [2, 1, 2, 1, 2], 'Chăm chỉ': [3, 2, 0, 2, 1] }
+const kb_STYLE_W = { 'Nhanh nhảu': [0, 4, 0, 2, 3], 'Hăng hái': [0, 3, 1, 2, 3], 'Cẩn thận': [4, 0, 1, 3, 0], 'Điềm tĩnh': [3, 0, 3, 1, 0], 'Hay lo': [2, 2, 0, 3, 1], 'Cầu toàn': [3, 1, 0, 3, 1],
+  'Tỉ mỉ': [4, 1, 0, 3, 1], 'Lạc quan': [1, 1, 4, 0, 3] }
 function kb_pickStyle(L, rng) {
   if (kb_dbg.style) return kb_dbg.style
   const w = kb_STYLE_W[L.pers.t] ?? [1, 1, 1, 1, 1]
@@ -768,9 +1210,9 @@ function kb_pickStyle(L, rng) {
 function kb_flyer(root) { return kb_flyerL(kb_slots.get(root).rig.L) }
 function kb_flyerL(L) {
   const el = document.createElement('div')
-  el.className = 'kb-flyer'; el.innerHTML = kb_svg(L, kb_FB)
+  el.className = 'kb-flyer'; el.innerHTML = kb_svg(L, kb_FB, '', 'calm', 1)
   kb_q$('#kb .kb-fly').append(el)
-  const rig = kb_rig(el.querySelector('svg'), L)
+  const rig = kb_rig(el.querySelector('svg'), L, 1)
   rig.wrap = true; rig.bodyT = ''
   const f = { el, rig, x: 0, y: 0, s: kb_DW / kb_FB, sp: L.pers.sp * kb_TEMPO, hop: L.pers.hop }
   kb_flyers.add(f)
@@ -803,7 +1245,9 @@ function* kb_hop(f, to, o) {
     if (o.sTo) f.s = s0 + (o.sTo() - s0) * Math.min(1, e * 1.15)
     if (o.spin) r.spin = o.spin * (u * u * (3 - 2 * u))
     r.vx = (f.x - px) / dt; r.vy = (f.y - py) / dt; px = f.x; py = f.y
+    if (kb_lv !== 'off' && Math.hypot(r.vx, r.vy) > 900 && t - (f.trailAt ?? -1) > 0.035) { f.trailAt = t; kb_trail(f) }
   }
+  f.trailAt = -1
   r.inAir = false; r.spin = 0
   const k = kb_clamp(r.vy / 180, 0.8, 4.5)
   r.vx = r.vy = 0
@@ -930,10 +1374,13 @@ function kb_takeOff(mid, root) {
 /** End of a trip: sit on the mascot's next In-progress card, else go home (CLI mascot) or merge back into the CLI mascot (helper). */
 function* kb_settle(f, mid, root, L, rng) {
   const card = kb_seatFor(mid)
-  if (card) { yield* kb_leg(f, () => kb_spot(card), kb_pickStyle(L, rng), rng, () => kb_spot(card).s); return }
+  if (card) { yield* kb_leg(f, () => kb_spot(card), kb_pickStyle(L, rng), rng, () => kb_spot(card).s); kb_bump(card, f); f.rig.face2.t = -1; yield* kb_wait(0.12); return } // turn to face left (the seat pose) before sitting
   if (!mid.includes('#')) { const d = kb_slots.get(root); if (d) yield* kb_home(f, d, rng); return }
   const to = kb_where(root)
   if (!to) return
+  { const a = kb_head(f), b = to(), dx = b.x - a.x, dy = b.y - b.s * 90 - a.y, fr = [] // hand-back: a mini card arcs from the helper to the CLI mascot
+    for (let i = 0; i <= 8; i++) { const u = i / 8; fr.push({ transform: `translate(-50%,-50%) translate(${(dx * u).toFixed(1)}px, ${(dy * u - 60 * u * (1 - u)).toFixed(1)}px) rotate(${(u * 200).toFixed(0)}deg) scale(${(1 - 0.4 * u).toFixed(2)})`, opacity: i < 8 ? 1 : 0 }) }
+    kb_fx('kb-hand', a.x, a.y, fr, 480 / Math.min(2, f.sp), '', 'linear'); f.rig.mood = 'happy'; yield* kb_wait(0.3 / f.sp) }
   yield* kb_crouch(f, 0.05)
   yield* kb_hop(f, () => { const p = to(); return { x: p.x, y: p.y - p.s * 40 } }, { h: 44, dur: 0.36 / f.sp, ease: kb_easeIO, sTo: () => 0.04 })
   const host = [...kb_flyers].find((g) => g !== f && g.rig.L === kb_lookM(root))
@@ -991,7 +1438,9 @@ function* kb_trip(job) {
     if (dock) { kb_reveal(dock.slot, dock.slot.parentElement, 'y'); kb_reveal(dock.slot, dock.slot.parentElement, 'x') }
     kb_revealCard(lead)
     // 1. onto the card (already there when it sits on it), landing inside its right-hand side
+    const was = Math.hypot(spot().x - f.x, spot().y - f.y) > 3
     yield* kb_leg(f, spot, kb_pickStyle(L, rng), rng, sCard)
+    if (was) kb_bump(lead, f)
     // 2. grab: the card dips on contact, then lifts and tilts with a shadow
     f.rig.crouch = -0.12
     yield* kb_wait(0.05 / f.sp)
@@ -1015,12 +1464,8 @@ function* kb_trip(job) {
     const t0 = kb_tasks.get(job.ids[0]), done = kb_shown.get(job.ids[0]) === 'done', cancel = t0?.outcome === 'cancel'
     for (const el of els) { el.classList.remove('kb-landed'); void el.offsetWidth; el.classList.add('kb-landed') }
     if (done) kb_sparkle(lead, cancel)
-    if (done && !cancel) { // a happy hop on the spot
-      f.rig.mood = 'happy'
-      const p = { x: f.x, y: f.y }
-      yield* kb_crouch(f, 0.05)
-      kb_land(f, yield* kb_hop(f, () => p, { h: 18 * f.hop, dur: 0.22 / f.sp, ease: (u) => u }), 0)
-    } else yield* kb_wait(0.08)
+    if (done && !cancel) yield* kb_celebrate(f, rng)
+    else yield* kb_wait(0.08)
     yield* kb_wait(0.06)
     f.rig.mood = null
     // 5. sit down on its In-progress card, or go home / merge back
@@ -1042,7 +1487,7 @@ let kb_stop = 0, kb_idle = 0 // hit-stop seconds left; idle time accumulated for
 const kb_rigBusy = (r) => r.blink > 0 || Math.abs(r.sq.v) + Math.abs(r.wob.v) + Math.abs(r.tilt.v) + Math.abs(r.lean.v) + Math.abs(r.lx.v) > 0.3 || Math.abs(r.sq.x - r.sq.t) + Math.abs(r.wob.x - r.wob.t) + Math.abs(r.tilt.x - r.tilt.t) + Math.abs(r.lean.x - r.lean.t) > 0.05 || (r.state === 'working' && !r.away)
 function* kb_all(gs) { let dt = 0; for (;;) { gs = gs.filter((g) => !g.next(dt).done); if (!gs.length) return; dt = yield } }
 function* kb_after(s, g) { yield* kb_wait(s); yield* g }
-const kb_tint = (L, i) => ({ ...L, color: shade(L.color, [1.2, 0.84, 1.34, 0.74, 1.1, 0.92][i % 6]), acc: i % 2 ? 'none' : L.acc, eyes: kb_EYES[(kb_EYES.indexOf(L.eyes) + i) % 3] })
+const kb_tint = (L, i) => ({ ...L, color: shade(L.color, [1.2, 0.84, 1.34, 0.74, 1.1, 0.92][i % 6]), head: i % 2 ? 'none' : L.head, extra: i % 3 === 1 ? 'scarf' : L.extra, eyes: kb_EYES[(kb_EYES.indexOf(L.eyes) + i + 1) % 3] })
 function kb_shard(x, y, vx, vy, spin) { // one torn crumb: ballistic path (gravity) sampled into keyframes, so the motion is real, not eased
   const T = 0.55 + Math.random() * 0.3, sz = 4 + Math.random() * 7, fr = []
   for (let i = 0; i <= 10; i++) { const t = T * i / 10; fr.push({ transform: `translate(-50%,-50%) translate(${(vx * t).toFixed(1)}px, ${(vy * t + 900 * t * t).toFixed(1)}px) rotate(${(spin * t).toFixed(0)}deg) scale(${(1 - 0.45 * i / 10).toFixed(2)})`, opacity: i < 6 ? 1 : (10 - i) / 4 }) }
@@ -1074,7 +1519,7 @@ function* kb_burst(job) {
     const boss = { x: fx0, y: r.y + 3 } // the agent itself supervises from the top edge
     for (const id of kb_ambBorrow(job.root, Math.min(n, kb_lv === 'high' ? 2 : 1))) { // each grabs the waist of puller i and leans back with it
       const i = ex.length % n, e = kb_takeOff(id, id)
-      ex.push({ id, f: e, i, S: kb_boardS(), at: { x: stand[i].x + P[i].d.x * hpx * 0.42, y: stand[i].y + Math.max(0, P[i].d.y) * hpx * 0.2 } })
+      ex.push({ id, f: e, i, S: hs, at: { x: stand[i].x + P[i].d.x * hpx * 0.42, y: stand[i].y + Math.max(0, P[i].d.y) * hpx * 0.2 } })
     }
     yield* kb_crouch(f, 0.06)
     kb_land(f, yield* kb_hop(f, () => boss, { h: 26, dur: 0.24 / f.sp, ease: kb_easeIO, sTo: () => hs * 1.25 }), 0)
@@ -1473,7 +1918,10 @@ function kb_ambBorrow(root, n) {
   for (const id of ids) kb_amb.set(id, { abort: false, burst: true })
   return ids
 }
-function kb_ctl() { for (const b of document.querySelectorAll('#kb .kb-live button')) b.setAttribute('aria-pressed', String(b.dataset.lv === kb_lv)) }
+function kb_ctl() {
+  for (const b of document.querySelectorAll('#kb .kb-live button')) b.setAttribute('aria-pressed', String(b.dataset.lv === kb_lv))
+  const r = kb_q$('#kb'); if (r) for (const v of kb_LV) r.classList.toggle('kb-lv-' + v, v === kb_lv) // scales seat beat tempo + particle density (CSS)
+}
 
 // ---------- replay / time-lapse (vòng 1.6): today's or the last hour's moves, from created / started / moved / finished ----------
 // The board shows a virtual task list at clock τ; the clock runs ×kb_RATE, skips idle stretches and holds while a mascot still has a

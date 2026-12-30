@@ -466,3 +466,55 @@ node --experimental-websocket kanban-frames.mjs kanban-b.html kb16burst kb16-bur
 - Mascot kéo phụ trong burst có cỡ bằng mascot trên thẻ, nên to hơn mascot phụ (bằng 0,6 cỡ thẻ).
 - Tua lại không dựng được các chuyến doing ⇄ review cũ, vì dữ liệu chỉ lưu `moved` cuối.
 - Feedback mới của người dùng (mascot 2D, góc 2/3 hướng trái, mũ ngủ, tai nghe, căn giữa trên thẻ) chưa làm trong vòng này.
+
+## Vòng 1.7 — mascot 2D phẳng, góc 2/3 trái, hoạt cảnh làm việc nhiều nhịp
+
+**Phản tư:** khớp: 9 họ thân phẳng (viền đậm, màu đặc, 1 mảng bóng), 15 phụ kiện ghép tất định (có mũ ngủ quả bông + tai nghe chụp tai), 12 biểu cảm; ghế 2/3 nhìn trái, đồ nghề trước-trái cùng phối cảnh, căn giữa dọc; 12 cảnh × 4–6 nhịp theo tool/kind/state; 4 phong cách + mệt + hăng cuối + tập trung sâu; hiệu ứng mới. Lệch: "Nhiều" p95 dao động 16,8–33,3 ms (1.6: 16,8) vì mỗi ghế giờ ~18 animation compositor. Sửa: chưa (xem Còn mở).
+
+**File:** `src/60-kanban.js`, `src/60-kanban.css` (không đổi html, fixture). Harness mới: `dev/out/kb17-h.js` (`kb17Sheet(rows, cols, o)`: lưới thẻ giả đóng băng theo nhịp), `dev/out/kb17-perf.sh`, kịch bản `dev/out/kb17-*.json`. Không thêm trường config/hợp đồng.
+
+**Mascot (`kb_FAM`, `kb_svg(L, px, cls, expr, view)`):**
+- Họ: ghost, bug (bọ pixel tự thiết kế: vỏ bậc thang, đường rãnh, đốm, 4 chân ngắn, râu pixel), robot (màn mặt tối, mắt sáng, cạnh bên), blob, cat (đuôi), cloud, bean, dino (mõm + gai + đuôi ở 2/3), bunny. Mỗi họ có view 0 (chính diện: sidebar, mini) và 1 (2/3 trái: ghế, flyer).
+- L = { shape, head, face, extra, eyes, color, accCol, acc2, pers(ws), flavor }. head: beanie/cap/headband/bow/nightcap/headphones/antenna/horns (họ có tai chỉ nhận loại vừa); face: sunglasses/glasses/moustache/beard/freckles; extra: earrings/scarf. Tính cách: Nhanh nhảu/Hăng hái = hasty, Cẩn thận/Tỉ mỉ = meti, Lạc quan/Điềm tĩnh = chill, Hay lo/Cầu toàn = anx (thay Tò mò/Chăm chỉ).
+- Lớp: thân (viền hợp nhất + bóng + phụ kiện dưới) · mặt (1 biểu cảm, `kb_face`) · trên (kính, mũ, tai nghe). Rig sidebar/flyer giữ nguyên các nhóm .kb-e/.kb-hp/.kb-zz/.kb-ms/.kb-mo.
+- Flyer quay theo hướng bay: lò xo `face2` ±1 gộp vào `scaleX` của transform duy nhất (đi qua 0 = cú quay); đáp ghế thì quay về trái 0,12 s.
+
+**Ghế (`kb_sit`, `kb_SCN`, `kb_scMods`, `kb_scCompile`):**
+- Vị trí: `.kb-stg` w = min(h,112) − 38, chân cách phải 6 + 0,42w, cao h/2 + 26w/64 (căn giữa dọc, cách đều trên/dưới); `kb_spot` cùng công thức. Chữ chừa 64 px (tiêu đề) / 92 px (dòng hoạt động, thanh).
+- Mỗi phần là SVG tĩnh trong hộp HTML riêng (toạ độ đơn vị mascot); cảnh = mỗi nhịp khai báo chuyển động từng phần + mặt; bộ biên dịch sinh 1 @keyframes/phần cho cả chu kỳ (nb nhịp × `--bt` × `--kb-lvk`), chèn 1 lần mỗi biến thể, cache. Mặt = các SVG chồng nhau đổi bằng opacity. Không JS mỗi khung, không animate thuộc tính SVG.
+- Chọn cảnh (`kb_scPick`): waiting/blocked → wait (bóng ?/!, ngó, gõ chân, thở dài); review → review (✓ lần lượt, vòng chạy, pháo giấy); Bash test → test (rót → vòng → pháo; 1/3 thẻ: ✗ đỏ + mồ hôi → thử lại → pháo); Bash deploy/build → ops (thùng lên băng chuyền → thanh → tên lửa); Web → research; Read/Grep → codeRead (lật thẻ file, tô sáng, cất) hoặc research; không tool > 15 phút → stuck (gãi đầu + mây "?"); còn lại theo kind: codeEdit (gõ tóe phím → code cuộn → xoa cằm → xoá loạt → gật + ✓), fix (đèn pin → bọ chạy → vồ → cờ lê, bọ bẹp → ✓), research (kính lúp → ghim note → nối dây → bóng đèn), ui (giá vẽ, mảng màu, lùi ngắm, chấm cuối), docs (cuộn giấy mở, bút lông, đóng dấu), chat (bong bóng gõ, chờ, trả lời ♥, gõ chân). Laptop vẽ nghiêng 2/3, màn hình quay về mascot + vệt sáng lên mặt.
+- Phong cách thêm nhịp: meti soi lại bằng kính lúp nhỏ (×1,18 chậm), hasty giấy bay + "oops" (×0,74), chill cốc cà phê + nhấp (×1,1), anx mồ hôi + liếc đồng hồ. Mệt (> 10 phút): nhịp ngáp + z, ×1,35. Sắp xong (checklist/tách ≥ 75 %): nhịp cuối nhảy + sao. Tập trung sâu (code/fix 3–10 phút): tai nghe + quầng sáng, bỏ nhịp xoa cằm.
+- Giữ cảnh ≥ 8 s trước khi đổi theo tool (`kb_scHold`), trừ chuyển sang/ra wait.
+- Độ sống động: class `kb-lv-*` trên #kb → `--kb-lvk` (Tắt 1,45 / Vừa 1 / Nhiều 0,85) và Tắt ẩn hạt (`.kb-fxp`), tắt vệt bay và hơi nóng.
+
+**Mới khác:** ăn mừng Done ngẫu nhiên có hạt giống (nhảy, xoay, cúp, pháo hoa, nhảy múa) `kb_celebrate`; vệt khi nhảy nhanh `kb_trail` (> 900 px/s); thẻ nảy nhẹ + hạt vuông màu loại việc khi đáp `kb_bump`/`kb_bits`; hơi nóng trên thẻ ưu tiên cao chưa xong (`.kb-hot`, `.kb-heat`); sub trả việc: thẻ mini bay vòng từ mascot phụ về agent trước khi nhập (`kb_settle`); CLI mới vẫy chào (`.kb-hi`, 2,6 s); CLI đóng: ngáp + "z z Z" (`.kb-bye`). Sửa 1.6: mascot kéo phụ trong burst dùng cỡ `hs` như mascot phụ.
+
+**Kiểm tra:**
+```
+node build.mjs && node worker.test.mjs && node tasks.test.mjs       # ok ok
+NO3D=1 node dev/shot.mjs kanban-b dev/kanban.office.json 1280 760 500
+cd dev/out
+node --experimental-websocket kanban-frames.mjs kanban-b.html kb17lu kb17-lineup.json 1600,1000 9502     # lineup
+DSF=2 node --experimental-websocket kanban-frames.mjs kanban-b.html kb17sc kb17-scenes2.json 1440,520 9505  # cảnh × 5 nhịp
+DSF=2 node --experimental-websocket kanban-frames.mjs kanban-b.html kb17ps kb17-pers.json 1440,520 9551     # phong cách + mệt/sắp xong/sâu/bí/chờ/test ✗
+node --experimental-websocket kanban-frames.mjs kanban-b.html kb17new kb17-new.json 1440,860 9563         # cúp/ăn mừng, hơi nóng, chào, z
+sh kb17-perf.sh kanban-many-high.html 9522                                                               # perf (kanban-many*.html chép từ kanban-b.html)
+```
+Hồi quy (tất cả kết thúc sạch, không lỗi): s11 `0 trips 0 busy holds=0 clones=0`; burst `run 0 busy 0 amb 0 fly 0 hide 0 clones 0`; replay `rp false run 0`; về sidebar chuỗi s giảm đều 0,49 → 0,36; amb `run 0 amb 0 fly 0`.
+
+**Ảnh** (`dev/out/`): `kanban-v17-lineup-acc.png`, `-lineup-expr.png`, `-lineup-heads.png`; `kanban-v17-scenes1/2/3.png` (mỗi hàng 1 cảnh, 5 khung trong chu kỳ, DPR 2); `kanban-v17-persona.png`; `kanban-v17-mods1.png` (sâu/mệt/sắp xong), `-mods2.png` (bí/chờ/test ✗→thử lại); `kanban-v17-new-sheet.png`, `kanban-v17-bye.png`; `kanban-v17-burst-sheet.png`; `kanban-v17-dark.png`, `-light.png`, `kanban-v17x2-dark.png`, `-light.png`.
+
+**Hiệu năng** (GPU=1, 1280×1500, 16 mascot ngồi, 600 khung cuối của 24 s, load trung bình 12–16):
+
+| Kịch bản | median | p95 | khung > 20 ms |
+|---|---|---|---|
+| Vừa | 16,7 | 16,7 | 6 |
+| Tắt | 16,7 | 16,8 | 2 |
+| Nhiều, 7 lần | 16,7 | 16,8 (3 lần) / 33,2–33,3 (4 lần) | 15–38 |
+| Nhiều, tắt animation ghế (A/B) | 16,7 | 16,8 | 6 |
+
+**Còn mở:**
+- "Nhiều" tệ hơn 1.6 (7–13 khung chậm): ~18 animation/ghế (≈ 295 trên 16 ghế) làm Layerize đắt hơn khi có flyer đi chơi. Hướng giảm: gộp 2 tay thành 1 hộp, bỏ lớp mặt blink riêng, không animate phần chỉ hiện 1 nhịp khi đang có flyer. Cần người dùng xem trên máy thật.
+- Mascot thay ngay từ 2/3 sang chính diện khi về sidebar (46 px, khó thấy).
+- Đồ nghề khá nhỏ ở thẻ thấp; thẻ checklist ẩn hạt.
+- "Bí" chỉ suy ra từ "không tool > 15 phút trong cột" (dữ liệu không có tín hiệu bí thật).
