@@ -380,3 +380,89 @@ Vậy phần còn lại là chi phí cố định khi có *bất kỳ* animation
 - `node build.mjs`, `node worker.test.mjs`, `node tasks.test.mjs` đều in ok.
 - Hồi quy s11 và luồng trip (`kanban-v15t`) giữ nguyên.
 - Hiệu năng (cảnh 1.4: GPU=1, 16 mascot, có focus): median 16,7 ms ở cả 3 lần. p95 lần lượt 16,8 / 33,3 / 33,4 ms. Trong lúc đo, máy đang bị tiến trình khác chiếm CPU (Chrome khác khoảng 100%, python 900% ở các lần đo trước), nên p95 lúc 16,8 lúc 33,4 tùy thời điểm.
+
+## Vòng 1.6 — cột Kiểm tra, thẻ checklist, tương tác phụ, tua lại (+ phản hồi: về sidebar mượt, mascot đi chơi giữ cỡ trên thẻ)
+
+**Phản tư:**
+- Khớp: đủ A (cột Kiểm tra, thẻ checklist), B (8 tương tác phụ, cài đặt "Độ sống động"), C (tua lại) và 2 phản hồi giữa vòng. Mọi hồi quy (s11, burst, trip) về 0 run/busy/hold/clone.
+- Lệch: lúc đầu "Nhiều" tụt còn 10–15 fps khi có 16 mascot ngồi. Nguyên nhân thứ nhất: `matchMedia()` được gọi mỗi khung. Nguyên nhân thứ hai: mỗi khung có flyer di chuyển đều chạy Layerize ~30 ms. Trip cũ cũng bị y như vậy, chỉ là trước đây chưa đo.
+- Sửa: `kb_rmq` chỉ tạo một MediaQueryList. `.kb-list` và `.kb-dock-list` được gắn `will-change: transform` để mỗi danh sách cuộn là một layer riêng. Nhờ vậy "Nhiều" giữ 60 fps.
+
+**File:** `src/60-kanban.js`, `src/60-kanban.css`, `src/60-kanban.html`; `dev/kanban.office.json` (thêm AO-19 ở Kiểm tra; AO-20 kèm checklist AO-21..24 `check: true, from: AO-20`); `dev/out/kanban-b.js` (kbMove ghi `moved`; thêm `kbCheck(key, [[title, kind]])`, `kbHist(n)` tạo lịch sử 1 giờ cho tua lại; cảnh `kanban-many(-*)` có thêm 4 CLI rảnh t11..t14); công cụ đo mới: `dev/out/kb16-trace.mjs` (thời gian main thread theo tên sự kiện trace), `dev/out/kb16-sheet.py` (ghép frame sheet).
+
+**Config (chỉ thêm, tuỳ chọn):** `config.ui.liveliness`: `'off' | 'medium' | 'high'`, mặc định `'medium'`. Ghi qua `kb_saveUi` → `ft_markDirty()`, bỏ qua khi readOnly. Giá trị trong file chỉ dùng khi người dùng chưa bấm trong phiên.
+
+**A. Cột và thẻ**
+- 4 cột: To-do / In-progress / **Kiểm tra** ("Review · chạy test · chờ duyệt", màu tím `--kb-review`) / Done. Bảng là grid `repeat(4, minmax(208px, 1fr))`, chỗ hẹp thì cuộn ngang; ≤ 820 px giữ snap ngang như cũ.
+- KPI thêm "đang kiểm tra". KPI và thanh "Đang làm" không tính thẻ checklist.
+- Ghế: mỗi mascot ngồi trên thẻ doing hoặc review mà nó **đổi cột gần nhất** (`moved` → `started` → `created`), xem `kb_bestSeats`. `kb_seatFor` dùng cùng quy tắc. Mỗi lần doing ⇄ review là một chuyến: mascot nhấc thẻ đang ngồi, chở sang cột kia rồi ngồi lại.
+- Ở cột Kiểm tra mascot ôm bảng kẹp hồ sơ (prop `clip`): gật đầu dò danh sách, ba dấu ✓ lần lượt bật lên. Agent `waiting` hiện "?" kèm dòng "Chờ bạn trả lời"; `blocked` hiện "!" kèm "Chờ bạn duyệt".
+- Thẻ `check` hiển thị là một hàng 36 px có ô checkbox (todo rỗng / doing chấm cam / done tick xanh, chữ gạch ngang). Nếu cùng cột với thẻ yêu cầu thì nằm ngay dưới nó, thụt 18 px, có vạch màu nhóm (`kb_attach`, `kb_att`). Khác cột thì có nhãn 🔗AO-x. Mascot ngồi trên thẻ checklist rộng 32 px (`kb_CHKW`, CSS `.kb-chk .kb-bd`). Thẻ yêu cầu hiện chip ✓ d/n.
+
+**B. Tương tác phụ** (`kb_amb*`, không đổi dữ liệu, không di chuyển thẻ)
+- Có 8 sự kiện:
+  - peek: ngó mascot đang làm;
+  - cheer: 1–3 con nhảy cổ vũ;
+  - coffee: thẻ chạy > 10 phút, để lại cốc bốc hơi 60 s;
+  - tap: gõ thẻ To-do chờ > 60 s;
+  - chase: đuổi bắt;
+  - edge: ngồi mép cột, có lúc ngủ gật;
+  - high-five: khi thẻ vào Done (`kb_ambFive`);
+  - kéo phụ trong burst: 1 con ở "Vừa", 2 con ở "Nhiều" (`kb_ambBorrow`).
+- Nhịp: "Vừa" khoảng 20–40 s một lần, mỗi lúc 1 sự kiện. "Nhiều" 5–10 s, tối đa 3 sự kiện cùng lúc. Dừng khi calm, `document.hidden`, reduced-motion hoặc đang tua lại.
+- Có việc thật thì việc thật đi trước: `kb_pump` đặt `abort`, mascot quay về nhanh rồi mới chạy chuyến.
+- Mascot đi chơi giữ đúng cỡ trên thẻ (`kb_boardS()`), lớn dần trong lúc nhảy ra.
+
+**Phản hồi 1: về sidebar** (`kb_home`, dùng cho trip, burst và tương tác phụ)
+- Nhún lấy đà 0,13 s, rồi 2–3 cú nhảy cao giảm dần, ease in-out, có nảy giữa các cú.
+- Cỡ thu nhỏ theo smoothstep của tổng thời gian bay, nên không bị giật cỡ ở đầu hay cuối.
+- Chạm ghế thì nén và lắc nhẹ. Tổng khoảng 1,0–1,3 s ở tốc độ thường.
+- Chuỗi giá trị `s` đo được (0,60 → 0,36) giảm đều, xem `kb16-home.json` (in `s`).
+
+**C. Tua lại** (`kb_rp*`)
+- Có hai nút "Tua lại hôm nay" / "1 giờ qua". Banner tím "Đang tua lại" gồm giờ ảo → giờ hiện tại, thanh kéo (range), "×40 · còn n mốc" và nút "Thoát tua lại" (hoặc phím Esc).
+- Bảng ảo tại thời điểm τ được dựng từ `created` / `started` / `moved` / `finished` (`kb_rpAt`). `moved` chỉ biết lần vào cột gần nhất, nên các chuyến review cũ hơn bị mất.
+- Đồng hồ chạy ×40, bỏ qua các quãng trống, và **dừng** khi còn mascot có chuyến chờ, nên chuyến nào cũng được diễn (chạy nhanh gấp 2).
+- Dữ liệu live tới trong lúc tua chỉ đánh dấu `pend`. Tua hết thì diff sang live có hoạt cảnh; thoát giữa chừng thì nhảy thẳng tới trạng thái live.
+
+**Hiệu năng:** đo bằng GPU=1, 1280×1500, 16 mascot ngồi, 600 khung cuối của 24 s, máy load khoảng 12.
+
+| Kịch bản | median | p95 | khung > 20 ms |
+|---|---|---|---|
+| "Nhiều" (có sự kiện phụ ~50 % thời gian), 2 lần | 16,7 ms | 16,8 ms | 7 và 13 |
+| "Tắt" | 16,7 ms | 16,8 ms | 8 |
+
+- Trước khi sửa, "Nhiều" có median 50 ms và p95 83 ms.
+- Một chuyến thẻ sang Done trong cảnh 16 mascot ngồi vẫn tụt còn khoảng 35–50 fps trong ~2 s (trước khi sửa là 17–29). Phần tốn còn lại là Layerize, xem `kb16-trace.mjs`.
+
+**Cách kiểm tra:**
+```
+node build.mjs && node worker.test.mjs && node tasks.test.mjs           # ok ok
+NO3D=1 node dev/shot.mjs kanban-b dev/kanban.office.json 1280 760 1500
+cd dev/out
+node --experimental-websocket kanban-frames.mjs kanban-b.html kb16rv kb16-rv.json 1440,860 9482      # doing→review→"?"→doing
+node --experimental-websocket kanban-frames.mjs kanban-b.html kb16ck kb16-ck.json 1440,860 9483      # checklist hopping
+node --experimental-websocket kanban-frames.mjs kanban-b.html kb16amb kb16-amb.json 1440,860 9484    # coffee, cheer, chase, tap, edge, high-five
+node --experimental-websocket kanban-frames.mjs kanban-b.html kb16rp kb16-rp.json 1440,860 9485      # replay 1 giờ qua
+node --experimental-websocket kanban-frames.mjs kanban-b.html kb16home kb16-home.json 1440,860 9488  # về sidebar
+node --experimental-websocket kanban-frames.mjs kanban-b.html kb16burst kb16-burst.json 1280,760 9490 # burst + kéo phụ
+# perf: cp kanban-b.html kanban-many.html; tạo kanban-many-high.html / -off.html (thêm "liveliness" vào config.ui), rồi lệnh PRE/EXPR trong brief
+```
+
+**Ảnh** (trong `dev/out/`):
+- `kanban-v16-review-sheet.png`
+- `kanban-v16-check-sheet.png`
+- `kanban-v16-cheer.png`
+- `kanban-v16-amb1-sheet.png`, `kanban-v16-amb2-sheet.png` (chase, tap, edge, high-five)
+- `kanban-v16-amb-size.png` (cỡ khi đi chơi)
+- `kanban-v16-home-sheet.png`
+- `kanban-v16-replay-sheet.png`
+- `kanban-v16-burst-help.png`
+- `kanban-v16-dark.png`, `kanban-v16-light.png`, `kanban-v16-narrow.png`, `kanban-v16-narrow2.png` (700 px)
+
+**Còn mở:**
+- Chuyến thẻ trong cảnh 16 mascot ngồi vẫn tụt fps do Layerize, xem phần Hiệu năng.
+- `will-change` trên danh sách làm chữ trong thẻ khử răng cưa kiểu grayscale; cần người dùng xem trên máy thật.
+- Mascot kéo phụ trong burst có cỡ bằng mascot trên thẻ, nên to hơn mascot phụ (bằng 0,6 cỡ thẻ).
+- Tua lại không dựng được các chuyến doing ⇄ review cũ, vì dữ liệu chỉ lưu `moved` cuối.
+- Feedback mới của người dùng (mascot 2D, góc 2/3 hướng trái, mũ ngủ, tai nghe, căn giữa trên thẻ) chưa làm trong vòng này.

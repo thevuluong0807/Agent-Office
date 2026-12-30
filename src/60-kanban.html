@@ -1,4 +1,4 @@
-<!-- Chủ sở hữu: Kanban-Agent. Chế độ xem Kanban (dev/KANBAN.md, vòng 1.1): sidebar agent + thanh KPI + 3 cột; nội dung do src/60-kanban.js dựng. -->
+<!-- Chủ sở hữu: Kanban-Agent. Chế độ xem Kanban (dev/KANBAN.md, vòng 1.6): sidebar agent + thanh KPI + 4 cột (To-do / In-progress / Kiểm tra / Done) + tua lại; nội dung do src/60-kanban.js dựng. -->
 <div id="kb" hidden>
   <aside class="kb-side" aria-label="Đội agent">
     <div class="kb-side-h"><span class="kb-eyebrow">Đội agent</span><span class="kb-side-n"></span></div>
@@ -11,8 +11,14 @@
       <div class="kb-brand"><h2 class="kb-h">Bảng việc của đội agent</h2><p class="kb-sub">Agent AI nhận yêu cầu từ mọi CLI, tự làm và báo xong, cập nhật trực tiếp</p></div>
       <span class="kb-grow"></span>
       <div class="kb-meter"></div>
+      <div class="kb-ctl">
+        <span class="kb-rpb" role="group" aria-label="Tua lại lịch sử"><button class="kb-chip" type="button" data-rp="day" title="Phát nhanh lại mọi lần chuyển cột từ 0 giờ hôm nay">Tua lại hôm nay</button><button class="kb-chip" type="button" data-rp="hour" title="Phát nhanh lại 1 giờ qua">1 giờ qua</button></span>
+        <span class="kb-live" role="group" aria-label="Độ sống động: mascot rảnh ghé bảng chơi"><span class="kb-live-l">Độ sống động</span><button type="button" data-lv="off">Tắt</button><button type="button" data-lv="medium">Vừa</button><button type="button" data-lv="high">Nhiều</button></span>
+      </div>
     </header>
     <div class="kb-stats"><div class="kb-kpis"></div><div class="kb-mix"></div></div>
+    <div class="kb-rp" hidden role="status"><span class="kb-rp-dot"></span><b>Đang tua lại</b><span class="kb-rp-lbl"></span><span class="kb-rp-clk"></span>
+      <input class="kb-rp-bar" type="range" min="0" max="1000" value="0" aria-label="Vị trí tua lại"><span class="kb-rp-x2"></span><button class="kb-chip kb-rp-x" type="button">Thoát tua lại</button></div>
     <div class="kb-board">
       <section class="kb-col" data-s="todo" aria-label="To-do">
         <header class="kb-col-h"><span class="kb-col-ico"></span><h3>Yêu cầu chờ xử lý</h3><span class="kb-count">0</span><p>To-do · xếp hàng chờ agent nhận việc</p></header>
@@ -24,8 +30,13 @@
         <div class="kb-list" role="list"></div>
         <div class="kb-empty" hidden><b>Chưa có việc đang làm</b><span>Agent sẽ mang thẻ sang đây khi bắt đầu</span></div>
       </section>
+      <section class="kb-col" data-s="review" aria-label="Kiểm tra">
+        <header class="kb-col-h"><span class="kb-col-ico"></span><h3>Kiểm tra</h3><span class="kb-count">0</span><p>Review · chạy test · chờ duyệt</p></header>
+        <div class="kb-list" role="list"></div>
+        <div class="kb-empty" hidden><b>Chưa có việc cần kiểm tra</b><span>Thẻ sang đây khi agent chạy test, build hoặc chờ bạn duyệt</span></div>
+      </section>
       <section class="kb-col" data-s="done" aria-label="Done">
-        <header class="kb-col-h"><span class="kb-col-ico"></span><h3>Đã xong</h3><span class="kb-count">0</span><p>Done · giữ toàn bộ lịch sử, kể cả CLI đã đóng</p></header>
+        <header class="kb-col-h"><span class="kb-col-ico"></span><h3>Đã xong</h3><span class="kb-count">0</span><p>Done · giữ toàn bộ lịch sử</p></header>
         <div class="kb-list" role="list"></div>
         <div class="kb-empty" hidden><b>Chưa có việc hoàn tất</b><span>Thẻ xong được giữ lại kể cả khi CLI đã đóng</span></div>
         <button class="kb-more btn" hidden></button>

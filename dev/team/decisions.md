@@ -184,3 +184,5 @@
 [15:07] [Kanban] DECISION: split burst dùng `from` + created ≤4 s; sub thẻ bị ẩn tới lúc đứt; nhóm/huy hiệu tính `from` như parentKey. Chi tiết kanban.md › Vòng 1.2.
 [16:00] [Kanban] DECISION: mascot ngồi trên thẻ doing đầu tiên của nó (kb_mid: subagent có mascot phụ riêng); hàng đợi trip theo mascot; ngưỡng snap 16. Chi tiết kanban.md › Vòng 1.3.
 [2026-12-30] [Orches] DECISION: vòng 1.6 — status thêm 'review' (doing ⇄ review), thẻ check (checklist TodoWrite), trường moved. Kanban agent: cột thứ 4 + tương tác phụ + tua lịch sử.
+[2026-12-30] [Orches] DECISION: vòng 1.7 (sau 1.6) gộp mascot 2D phẳng mới + hoạt cảnh làm việc phong phú — L0 ở cuối dev/KANBAN.md.
+[17:28] [Kanban] DECISION: vòng 1.6 — config.ui.liveliness ('off'|'medium'|'high', mặc định medium); ghế = thẻ doing/review đổi cột gần nhất; tua lại chỉ đọc live, live tới trong lúc tua áp dụng khi thoát. Chi tiết kanban.md › Vòng 1.6.
