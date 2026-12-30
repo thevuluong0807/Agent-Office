@@ -54,7 +54,7 @@ const kb_I = {
   checkc: '<circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.7 2.7L16.2 9.4"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
 }
-const kb_ico = (k, s = 14, cls = '') => `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${kb_I[k] ?? ''}</svg>`
+const kb_ico = (k, s = 14, cls = '') => `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${(36 / s).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${kb_I[k] ?? ''}</svg>`
 // kind → [label, colour, verb used in the "doing now" mix]
 const kb_KIND = { ui: ['Giao diện', '#b07cf2', 'làm giao diện'], code: ['Code', '#5aa2ff', 'viết code'], fix: ['Sửa lỗi', '#ff6b6b', 'sửa lỗi'],
   docs: ['Tài liệu', '#38c3d3', 'viết tài liệu'], test: ['Kiểm thử', '#78cf55', 'kiểm thử'], research: ['Phân tích', '#efbd45', 'phân tích'],
@@ -77,6 +77,17 @@ const kb_SHAPES = { // feet at (0,0); top = head top (cap band), ey = eye line, 
   bean: { d: 'M0 -46C13.5 -46 21 -34 21 -19.5C21 -5.5 13.5 0 0 0C-13.5 0 -21 -5.5 -21 -19.5C-21 -34 -13.5 -46 0 -46Z', top: -46, ey: -24, w: 21 },
 }
 const kb_SHAPE_KEYS = Object.keys(kb_SHAPES)
+for (const [k, ht] of [['ghost', -48], ['mochi', -37], ['bean', -46]]) kb_SHAPES[k].ht = ht // head top for silhouette features (cat/bun have ears, drop has its tip)
+const kb_FEATS = ['tuft', 'antenna', 'horn', 'ears']
+/** Silhouette feature as separate closed paths (drawn in the same union as the body: one solid piece). x is shifted for the 3/4 view. */
+function kb_feat(L, S) {
+  const T = S.ht, x = 2.5
+  if (L.feat === 'tuft') return [`M${x - 4} ${T + 2.5}Q${x - 3.5} ${T - 6} ${x + 1} ${T - 9}Q${x} ${T - 4} ${x + 5} ${T - 6.5}Q${x + 3.5} ${T - 1} ${x + 5.5} ${T + 2.5}Z`]
+  if (L.feat === 'antenna') return [`M${x - 0.9} ${T + 3}L${x - 0.5} ${T - 7}L${x + 0.5} ${T - 7}L${x + 0.9} ${T + 3}Z`, `M${x - 3} ${T - 9.2}a3 3 0 1 0 6 0a3 3 0 1 0 -6 0Z`]
+  if (L.feat === 'horn') return [`M${x - 4} ${T + 3}L${x + 0.6} ${T - 10}L${x + 4.6} ${T + 3}Z`]
+  if (L.feat === 'ears') { const ex = S.w * 0.58; return [`M${-ex + x - 5} ${T + 6}a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z`, `M${ex + x - 5} ${T + 6}a5 5 0 1 0 10 0a5 5 0 1 0 -10 0Z`] }
+  return []
+}
 const kb_ACCS = [['sunglasses', 'ngầu, ít nói'], ['glasses', 'mê đọc tài liệu'], ['cap', 'luôn sẵn sàng'], ['beanie', 'ngủ gật vẫn đúng hạn'], ['none', 'vui vẻ, hay cười']]
 const kb_EYES = ['happy', 'round', 'dot']
 const kb_PERS = [{ t: 'Nhanh nhảu', sp: 1.2, hop: 1.1 }, { t: 'Cẩn thận', sp: 0.9, hop: 0.85 }, { t: 'Tỉ mỉ', sp: 0.95, hop: 0.9 },
@@ -95,7 +106,8 @@ function kb_look(id) {
   const used = new Set(kb_names.values())
   for (let i = 0; i < kb_NAMES.length && used.has(kb_NAMES[n]); i++) n = (n + 1) % kb_NAMES.length
   kb_names.set(id, kb_NAMES[n])
-  L = { shape: kb_SHAPE_KEYS[hs % kb_SHAPE_KEYS.length], acc: acc[0], flavor: acc[1], eyes: kb_EYES[(hs >>> 7) % kb_EYES.length],
+  const shape = kb_SHAPE_KEYS[hs % kb_SHAPE_KEYS.length]
+  L = { shape, feat: kb_SHAPES[shape].ht ? kb_FEATS[(hs >>> 11) % kb_FEATS.length] : 'none', acc: acc[0], flavor: acc[1], eyes: kb_EYES[(hs >>> 7) % kb_EYES.length],
     color: kb_COLORS[h2 % kb_COLORS.length], accCol: kb_ACC_COL[(h >>> 6) % kb_ACC_COL.length], pers: kb_PERS[(h2 >>> 5) % kb_PERS.length], name: kb_NAMES[n] }
   kb_looks.set(id, L)
   return L
@@ -111,37 +123,49 @@ const kb_PROPS = {
   box: (S) => `<g transform="translate(0 -1)"><g class="kb-pa"><rect x="-13" y="-15" width="26" height="15" rx="2.2" fill="#d9a066" stroke="#a8743f" stroke-width="1.1"/><path d="M-13 -10h26" stroke="#a8743f" stroke-width="1"/><rect x="-3" y="-15" width="6" height="7" fill="#f3d9a8"/></g></g>`,
   brush: (S) => `<g transform="translate(${S.w - 6} -8)"><g class="kb-pa"><path d="M0 0L-9 -12" stroke="#6b4b3a" stroke-width="3.2" stroke-linecap="round"/><path d="M-9 -12l-2.4 -3.4" stroke="#c7ccd8" stroke-width="3.6" stroke-linecap="round"/><path d="M-11.4 -15.4q-2.8 -4.6 -0.4 -7q2.6 3 0.4 7z" fill="#ff7eb6"/></g></g>`,
 }
-/** Mascot SVG: shadow + rig > [glossy body, clipped cap, highlight, face, prop]. Feet at (0,0). */
-function kb_svg(L, px, cls = '') {
-  const S = kb_SHAPES[L.shape], c = L.color, u = ++kb_uid, ey = S.ey, ac = L.accCol
-  const lt = shade(c, 1.42), dk = shade(c, 0.58)
+/** Mascot SVG, faceted 2.5D in a slight 3/4 view: union outline, 3-tone flat facets + hard specular, face shifted right with a smaller far eye.
+ *  expr: calm | focus | ask | worry | happy (brows + mouth). Static: rigs move .kb-r/.kb-f by attribute, seats move HTML wrappers only. Feet at (0,0). */
+function kb_svg(L, px, cls = '', expr = 'calm') {
+  const S = kb_SHAPES[L.shape], c = L.color, u = ++kb_uid, ey = S.ey, ac = L.accCol, w = S.w, T = S.top
+  const lt = shade(c, 1.3), lt2 = shade(c, 1.12), dk = shade(c, 0.72), dk2 = shade(c, 0.58), ol = shade(c, 0.36)
+  const all = [S.d, ...kb_feat(L, S)].map((d) => `<path d="${d}"/>`).join('')
+  const fx = 3, lx = fx - 6.6, rx = fx + 7 // face centre and eyes (far eye left, a little smaller)
   let eyes, glasses = '', cap = ''
-  if (L.eyes === 'happy') eyes = `<path d="M-10 ${ey + 1.4}Q-7 ${ey - 3.4} -4 ${ey + 1.4}M4 ${ey + 1.4}Q7 ${ey - 3.4} 10 ${ey + 1.4}" fill="none" stroke="${kb_INK}" stroke-width="2.3" stroke-linecap="round"/>`
-  else if (L.eyes === 'round') eyes = `<ellipse cx="-7" cy="${ey}" rx="3.4" ry="4.2"/><ellipse cx="7" cy="${ey}" rx="3.4" ry="4.2"/><circle cx="-5.8" cy="${ey - 1.6}" r="1.4" fill="#fff"/><circle cx="8.2" cy="${ey - 1.6}" r="1.4" fill="#fff"/>`
-  else eyes = `<ellipse cx="-6.5" cy="${ey}" rx="2.3" ry="2.9"/><ellipse cx="6.5" cy="${ey}" rx="2.3" ry="2.9"/><circle cx="-5.7" cy="${ey - 1.1}" r=".9" fill="#fff"/><circle cx="7.3" cy="${ey - 1.1}" r=".9" fill="#fff"/>`
-  if (L.acc === 'sunglasses') glasses = `<path d="M-15 ${ey - 3.6}H15" stroke="${kb_INK}" stroke-width="1.8" stroke-linecap="round"/><path d="M-14.5 ${ey - 3.6}h11.5q.6 6.8 -5.6 7.2q-6 -.2 -5.9 -7.2zM14.5 ${ey - 3.6}h-11.5q-.6 6.8 5.6 7.2q6 -.2 5.9 -7.2z" fill="#1e1b29"/><path d="M-12 ${ey - 1.8}l3 0M5 ${ey - 1.8}l3 0" stroke="#fff" stroke-opacity=".55" stroke-width="1.2" stroke-linecap="round"/>`
-  else if (L.acc === 'glasses') glasses = `<g fill="none" stroke="${kb_INK}" stroke-width="1.7"><circle cx="-7" cy="${ey}" r="5.6"/><circle cx="7" cy="${ey}" r="5.6"/><path d="M-1.6 ${ey - .8}Q0 ${ey - 2.2} 1.6 ${ey - .8}"/></g>`
+  if (L.eyes === 'happy') eyes = `<path d="M${lx - 2.6} ${ey + 1.2}Q${lx} ${ey - 3} ${lx + 2.6} ${ey + 1.2}M${rx - 3.2} ${ey + 1.4}Q${rx} ${ey - 3.6} ${rx + 3.2} ${ey + 1.4}" fill="none" stroke="${kb_INK}" stroke-width="2.3" stroke-linecap="round"/>`
+  else if (L.eyes === 'round') eyes = `<ellipse cx="${lx}" cy="${ey}" rx="2.8" ry="3.9"/><ellipse cx="${rx}" cy="${ey}" rx="3.5" ry="4.4"/><rect x="${lx + 0.2}" y="${ey - 2.9}" width="1.6" height="1.6" fill="#fff"/><rect x="${rx + 0.4}" y="${ey - 3.2}" width="2" height="2" fill="#fff"/>`
+  else eyes = `<ellipse cx="${lx}" cy="${ey}" rx="2" ry="2.8"/><ellipse cx="${rx}" cy="${ey}" rx="2.5" ry="3.1"/><rect x="${lx + 0.1}" y="${ey - 2}" width="1.1" height="1.1" fill="#fff"/><rect x="${rx + 0.3}" y="${ey - 2.2}" width="1.3" height="1.3" fill="#fff"/>`
+  const by = ey - (L.acc === 'glasses' || L.acc === 'sunglasses' ? 8.6 : 6.8), bw = `stroke="${kb_INK}" stroke-width="1.9" stroke-linecap="round" fill="none"`
+  const brows = {
+    calm: '', happy: `<path d="M${lx - 2.8} ${by + 0.6}Q${lx} ${by - 1.6} ${lx + 2.6} ${by + 0.4}M${rx - 3} ${by + 0.4}Q${rx} ${by - 1.8} ${rx + 3.2} ${by + 0.6}" ${bw}/>`,
+    focus: `<path d="M${lx - 3} ${by - 0.8}L${lx + 2.6} ${by + 1}M${rx - 2.8} ${by + 1}L${rx + 3.4} ${by - 0.9}" ${bw}/>`,
+    ask: `<path d="M${lx - 2.8} ${by}L${lx + 2.6} ${by + 0.2}M${rx - 3} ${by - 0.6}Q${rx} ${by - 3.6} ${rx + 3.4} ${by - 1.4}" ${bw}/>`,
+    worry: `<path d="M${lx - 3} ${by + 0.8}L${lx + 2.6} ${by - 1}M${rx - 2.8} ${by - 1}L${rx + 3.4} ${by + 0.8}" ${bw}/>`,
+  }[expr] ?? ''
+  const my = ey + 6.2, mx = fx + 0.6
+  const mouth = { calm: `M${mx - 2.6} ${my - 0.6}Q${mx} ${my + 2} ${mx + 2.8} ${my - 0.8}`, focus: `M${mx - 2} ${my + 0.2}L${mx + 2.4} ${my - 0.4}`, ask: `M${mx - 1.6} ${my + 0.4}Q${mx + 0.4} ${my - 1.2} ${mx + 2} ${my + 0.6}`,
+    worry: `M${mx - 2.8} ${my + 0.6}Q${mx - 1.4} ${my - 0.8} ${mx} ${my + 0.4}T${mx + 2.8} ${my}`, happy: `M${mx - 3.2} ${my - 1.2}Q${mx} ${my + 3.6} ${mx + 3.4} ${my - 1.4}Z` }[expr] ?? ''
+  if (L.acc === 'sunglasses') glasses = `<path d="M${fx - 15} ${ey - 3.6}H${fx + 15}" stroke="${kb_INK}" stroke-width="1.8" stroke-linecap="round"/><path d="M${lx - 5.6} ${ey - 3.6}h9.8l-1.4 5.4q-.6 1.6 -2.6 1.6h-3.2q-2 0 -2.4 -1.8z" fill="#1e1b29"/><path d="M${rx - 5.8} ${ey - 3.6}h11.8l-1.4 6q-.6 1.8 -2.8 1.8h-4q-2.2 0 -2.6 -2z" fill="#1e1b29"/><path d="M${rx - 3.4} ${ey - 2}l2.6 0M${lx - 3.4} ${ey - 2}l2 0" stroke="#fff" stroke-opacity=".7" stroke-width="1.1" stroke-linecap="round"/>`
+  else if (L.acc === 'glasses') glasses = `<g fill="none" stroke="${kb_INK}" stroke-width="1.6"><rect x="${lx - 4.4}" y="${ey - 4.2}" width="8.8" height="8" rx="2.4"/><rect x="${rx - 5}" y="${ey - 4.6}" width="10" height="9" rx="2.6"/><path d="M${lx + 4.4} ${ey - 1}H${rx - 5}"/></g>`
   else if (L.acc === 'cap' || L.acc === 'beanie') { // painted onto the head through the body's own clip path: can never float
-    const y0 = S.top + (L.acc === 'cap' ? 9 : 11)
-    cap = `<g clip-path="url(#kc${u})"><rect x="-30" y="${S.top - 8}" width="60" height="${y0 - S.top + 8}" fill="${ac}"/>` +
-      (L.acc === 'cap' ? `<path d="M2 ${y0}Q16 ${y0 - 1.5} 26 ${y0 + 3.5}L26 ${y0 + 1}Q14 ${y0 - 4} 2 ${y0 - 3}z" fill="${shade(ac, 0.7)}"/>` : `<rect x="-30" y="${y0 - 3.2}" width="60" height="3.2" fill="#fff" opacity=".35"/><path d="M-30 ${y0 - 8}h60" stroke="#fff" stroke-opacity=".18" stroke-width="2.4" stroke-dasharray="3 3"/>`) +
-      `</g>`
+    const y0 = T + (L.acc === 'cap' ? 9 : 11)
+    cap = `<rect x="-34" y="${T - 14}" width="68" height="${y0 - T + 14}" fill="${ac}"/><path d="M-34 ${T - 14}H${fx - 2}L${fx - 6} ${y0}H-34Z" fill="#fff" opacity=".16"/>` +
+      (L.acc === 'cap' ? `<path d="M${fx + 1} ${y0}L${fx + 26} ${y0 + 3.5}L${fx + 26} ${y0 + 0.6}L${fx + 3} ${y0 - 3.4}z" fill="${shade(ac, 0.62)}"/>` : `<rect x="-34" y="${y0 - 3.2}" width="68" height="3.2" fill="#fff" opacity=".3"/>`)
   }
-  const blink = L.eyes === 'happy' ? '' : ' kb-blinks'
+  const blink = L.eyes === 'happy' ? '' : ' kb-blinks', sx = -w * 0.6, sy = T * 0.72
   return `<svg class="kb-m ${cls}" width="${px}" height="${(px * 66 / 64).toFixed(1)}" viewBox="-32 -60 64 66" aria-hidden="true">` +
-    `<defs><radialGradient id="kg${u}" cx="34%" cy="26%" r="82%"><stop offset="0" stop-color="${lt}"/><stop offset=".5" stop-color="${c}"/><stop offset="1" stop-color="${dk}"/></radialGradient>` +
-    `<clipPath id="kc${u}"><path d="${S.d}"/></clipPath></defs>` +
-    `<ellipse class="kb-sh" cx="0" cy="0.6" rx="${S.w - 2}" ry="3.4"/>` +
-    `<g class="kb-r"><path d="${S.d}" fill="url(#kg${u})"/>${cap}` +
-    `<g clip-path="url(#kc${u})"><ellipse cx="4" cy="6" rx="${S.w + 6}" ry="9" fill="${dk}" opacity=".35"/></g>` + // bottom occlusion
-    `<ellipse cx="${(-S.w * 0.42).toFixed(1)}" cy="${(S.top * 0.7).toFixed(1)}" rx="5.2" ry="7.4" fill="#fff" opacity=".28" transform="rotate(30 ${(-S.w * 0.42).toFixed(1)} ${(S.top * 0.7).toFixed(1)})"/>` +
-    `<ellipse cx="${(-S.w * 0.5).toFixed(1)}" cy="${(S.top * 0.74).toFixed(1)}" rx="1.8" ry="2.8" fill="#fff" opacity=".85" transform="rotate(30 ${(-S.w * 0.5).toFixed(1)} ${(S.top * 0.74).toFixed(1)})"/>` +
-    `<g class="kb-f"><g class="kb-e${blink}" fill="${kb_INK}">${eyes}</g>` +
-    `<path class="kb-hp" d="M-10 ${ey + 1.4}Q-7 ${ey - 3.4} -4 ${ey + 1.4}M4 ${ey + 1.4}Q7 ${ey - 3.4} 10 ${ey + 1.4}" fill="none" stroke="${kb_INK}" stroke-width="2.3" stroke-linecap="round" display="none"/>` +
-    `<path class="kb-zz" d="M-10 ${ey}Q-7 ${ey + 2.4} -4 ${ey}M4 ${ey}Q7 ${ey + 2.4} 10 ${ey}" fill="none" stroke="${kb_INK}" stroke-width="2" stroke-linecap="round" display="none"/>` +
-    `<ellipse cx="-12.5" cy="${ey + 5.2}" rx="3.4" ry="2" fill="#ff5f87" opacity=".38"/><ellipse cx="12.5" cy="${ey + 5.2}" rx="3.4" ry="2" fill="#ff5f87" opacity=".38"/>` +
-    `<path class="kb-ms" d="M-2.6 ${ey + 5.4}Q0 ${ey + 7.8} 2.6 ${ey + 5.4}" fill="none" stroke="${kb_INK}" stroke-width="1.8" stroke-linecap="round"/>` +
-    `<ellipse class="kb-mo" cx="0" cy="${ey + 6.6}" rx="2" ry="2.5" fill="${kb_INK}" display="none"/>${glasses}</g>` +
+    `<defs><clipPath id="kc${u}">${all}</clipPath></defs>` +
+    `<ellipse class="kb-sh" cx="1" cy="0.6" rx="${w - 2}" ry="3.2"/>` +
+    `<g class="kb-r"><g fill="${ol}" stroke="${ol}" stroke-width="2.6" stroke-linejoin="round">${all}</g><g fill="${c}">${all}</g>` + // union outline behind, base tone on top
+    `<g clip-path="url(#kc${u})">` + // flat facets: light upper-left plane, mid-light lower-left, dark right edge, dark base band
+    `<path d="M-40 -70H${fx + 5}L${fx - 3} ${ey + 3}L-40 ${ey + 9}Z" fill="${lt}"/><path d="M-40 ${ey + 9}L${fx - 3} ${ey + 3}L${fx - 8} 10H-40Z" fill="${lt2}"/>` +
+    `<path d="M${w - 6} -70H40V10H${w - 11}Z" fill="${dk}"/><path d="M-40 -5.5L40 -8.5V10H-40Z" fill="${dk2}" opacity=".6"/>${cap}</g>` +
+    `<path d="M${sx} ${sy + 5}L${sx + 4.6} ${sy - 1.6}L${sx + 7.2} ${sy - 0.4}L${sx + 2.4} ${sy + 6.4}Z" fill="#fff" opacity=".78"/><rect x="${sx + 8.4}" y="${sy - 3.4}" width="2" height="2" fill="#fff" opacity=".7"/>` + // hard specular
+    `<g class="kb-f"><g class="kb-e${blink}" fill="${kb_INK}">${eyes}</g>${brows}` +
+    `<path class="kb-hp" d="M${lx - 2.6} ${ey + 1.2}Q${lx} ${ey - 3} ${lx + 2.6} ${ey + 1.2}M${rx - 3.2} ${ey + 1.4}Q${rx} ${ey - 3.6} ${rx + 3.2} ${ey + 1.4}" fill="none" stroke="${kb_INK}" stroke-width="2.3" stroke-linecap="round" display="none"/>` +
+    `<path class="kb-zz" d="M${lx - 2.6} ${ey}Q${lx} ${ey + 2.2} ${lx + 2.6} ${ey}M${rx - 3} ${ey}Q${rx} ${ey + 2.4} ${rx + 3} ${ey}" fill="none" stroke="${kb_INK}" stroke-width="2" stroke-linecap="round" display="none"/>` +
+    `<ellipse cx="${lx - 4.6}" cy="${ey + 5}" rx="2.6" ry="1.7" fill="#ff5f87" opacity=".45"/><ellipse cx="${rx + 5.4}" cy="${ey + 5}" rx="3.2" ry="1.9" fill="#ff5f87" opacity=".45"/>` +
+    `<path class="kb-ms" d="${mouth}" fill="${expr === 'happy' ? '#5a2433' : 'none'}" stroke="${kb_INK}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<ellipse class="kb-mo" cx="${mx}" cy="${my + 0.4}" rx="2" ry="2.5" fill="${kb_INK}" display="none"/>${glasses}</g>` +
     `<g class="kb-prop"></g></g></svg>`
 }
 
@@ -181,7 +205,7 @@ function kb_rigTick(r, dt) {
   r.lx.t = kb_clamp(r.vx * 0.004, -2.4, 2.4) + (r.workOn === 'magnifier' ? Math.sin(T * 2.2) * 1.6 : 0)
   kb_step(r.sq, 440, 12, dt); kb_step(r.tilt, 170, 15, dt); kb_step(r.lean, 210, 17, dt); kb_step(r.wob, 150, 6.5, dt)
   kb_step(r.lx, 200, 22, dt); kb_step(r.air, 140, 24, dt)
-  const live = !rm && !r.inAir, breath = live ? Math.sin(T * (gone ? 1.3 : 2.3) + r.ph) * 0.024 : 0
+  const live = !rm && !r.inAir && !r.css, breath = live ? Math.sin(T * (gone ? 1.3 : 2.3) + r.ph) * 0.024 : 0
   const sway = live && !W ? Math.sin(T * 1.05 + r.ph) * 1.4 : 0, bob = W && !rm ? Math.abs(Math.sin(T * 9.5)) * W[2] : 0
   const sy = 1 + r.sq.x + breath - bob, sx = 1 - r.sq.x * 0.6 - breath * 0.55 + bob * 0.5
   r.blinkIn -= dt
@@ -298,6 +322,7 @@ function kb_diff() {
   const moved = []
   for (const t of kb_tasks.values()) if (!kb_busy.has(t.id) && kb_shown.get(t.id) !== kb_st(t)) moved.push(t)
   if (!moved.length) { for (const root of kb_q.keys()) kb_pump(root); return }
+  kb_act = performance.now() // real work happened: seat loops wake up for another 90 s
   const instant = [], anim = kb_active() && !kb_rm() && moved.length <= 16, jobs = new Map() // bulk loads snap; normal traffic always animates (per-mascot queues cap at 2)
   for (const t of moved) {
     const root = kb_root(t), el = kb_cards.get(t.id)
@@ -403,6 +428,7 @@ function kb_fill(el, t, st, groups) {
   el.setAttribute('aria-expanded', String(kb_open.has(t.id)))
   if (el._sig === sig) return
   el._sig = sig
+  const keep = seat && el._seat?.key === seat.key ? el.querySelector(':scope > .kb-sit') : null // text changed, seat did not: keep its layers + loop phase
   el.title = `${t.key ?? ''} · ${kindVi} · ${kb_PRIO[prio][0]}\n${L.name} (${cli})${t.workspace ? ' · ' + t.workspace : ''}`
   el.innerHTML =
     `<div class="kb-c-top"><span class="kb-sc">${kb_statusIco(st, cancel)}</span><span class="kb-key">${kb_esc(t.key ?? t.id)}</span>` +
@@ -420,7 +446,9 @@ function kb_fill(el, t, st, groups) {
     (gk ? `<dt>Yêu cầu</dt><dd>${kb_esc(gk)} · ${groups.get(gk) ?? 1} việc</dd>` : '') +
     `<dt>Ưu tiên</dt><dd>${kb_PRIO[prio][0]}</dd>` +
     `<dt>Tạo</dt><dd>${kb_abs(t.created)}</dd><dt>Bắt đầu</dt><dd>${kb_abs(t.started)}</dd><dt>Kết thúc</dt><dd>${kb_abs(t.finished)}</dd>` +
-    (t.started && t.finished ? `<dt>Thời lượng</dt><dd>${kb_dur(t.finished - t.started)}</dd>` : '') + `</dl></div>` + (seat ? seat.html() : '')
+    (t.started && t.finished ? `<dt>Thời lượng</dt><dd>${kb_dur(t.finished - t.started)}</dd>` : '') + `</dl></div>` + (seat && !keep ? seat.html() : '')
+  if (keep) el.append(keep)
+  el._seat = seat
 }
 // seated work pose per kind: prop + CSS loop (.kb-w-<kind>); ~1.2–1.8 s per cycle, phase and speed hashed per mascot so they never sync
 const kb_SIT = { code: 'laptop', chat: '', fix: 'wrench', research: 'magnifier', ui: 'brush', test: 'flask', docs: 'paper', ops: 'box' }
@@ -431,9 +459,14 @@ function kb_sit(t, L, mid) {
   return {
     key: [mid, kind, ov, long].join(),
     html: () => `<div class="kb-sit kb-w-${kind}${ov ? ' kb-ov' : ''}${long ? ' kb-long' : ''}" style="--d:${d}s;--dl:-${dl}s" aria-hidden="true">` +
-      kb_svg(L, kb_FB).replace('<g class="kb-prop"></g>', `<g class="kb-prop">${kb_SIT[kind] ? kb_PROPS[kb_SIT[kind]](kb_SHAPES[L.shape]) : ''}</g>`) +
-      `<i class="kb-fx"></i><i class="kb-fx kb-fx2"></i>${kind === 'chat' ? '<i class="kb-dots"><b></b><b></b><b></b></i>' : ''}${ov ? `<i class="kb-bub">${ov}</i>` : ''}</div>`,
+      `<div class="kb-bd">${kb_svg(L, kb_FB, '', ov === '?' ? 'ask' : ov === '!' ? 'worry' : kind === 'chat' ? 'happy' : long ? 'calm' : 'focus')}${kb_sitProp(kind, L)}</div><i class="kb-fx"></i><i class="kb-fx kb-fx2"></i>${kind === 'chat' ? '<i class="kb-dots"><b></b><b></b><b></b></i>' : ''}${ov ? `<i class="kb-bub">${ov}</i>` : ''}</div>`,
   }
+}
+/** The held tool as its own small SVG, positioned so its grip sits where kb_PROPS puts it on the body (box = 60×60 units around the grip). */
+function kb_sitProp(kind, L) {
+  const P = kb_SIT[kind] && kb_PROPS[kb_SIT[kind]](kb_SHAPES[L.shape]), m = P && P.match(/^<g transform="translate\(([-\d.]+) ([-\d.]+)\)">([\s\S]*)<\/g>$/)
+  if (!m) return ''
+  return `<i class="kb-pp" style="left:${((+m[1] + 2) / 64 * 100).toFixed(2)}%;top:${((+m[2] + 30) / 66 * 100).toFixed(2)}%"><svg viewBox="-30 -30 60 60">${m[3]}</svg>${kind === 'code' ? '<i class="kb-glw"></i>' : ''}</i>`
 }
 function kb_card(t) {
   let el = kb_cards.get(t.id)
@@ -552,7 +585,9 @@ function kb_dock() {
       const slot = document.createElement('button')
       slot.className = 'kb-agent'; slot.dataset.id = a.id; slot.style.setProperty('--lc', L.color)
       slot.innerHTML = `<span class="kb-seat">${kb_svg(L, kb_DW)}<i class="kb-badge"></i></span><span class="kb-a-txt"><span class="kb-a-row"><b class="kb-a-name"></b><span class="kb-a-cli"></span></span><span class="kb-a-now"></span></span>`
+      slot.style.setProperty('--bd', `-${(kb_mix('br·' + a.id) % 3000) / 1000}s`)
       s = { slot, rig: kb_rig(kb_q$('svg', slot), L), sig: '' }
+      s.rig.css = true
       kb_slots.set(a.id, s)
     }
     keep.add(a.id)
@@ -874,7 +909,10 @@ function* kb_trip(job) {
 }
 
 // ---------- split burst: helpers pull the request card apart into N parallel sub cards ----------
-let kb_stop = 0 // hit-stop seconds left
+let kb_act = 0, kb_calmOn = null
+function kb_calm() { const c = !document.hasFocus() || performance.now() - kb_act > 9e4; if (c !== kb_calmOn) { kb_calmOn = c; kb_q$('#kb')?.classList.toggle('kb-calm', c) } return c }
+let kb_stop = 0, kb_idle = 0 // hit-stop seconds left; idle time accumulated for the 10 Hz sidebar tick
+const kb_rigBusy = (r) => r.blink > 0 || Math.abs(r.sq.v) + Math.abs(r.wob.v) + Math.abs(r.tilt.v) + Math.abs(r.lean.v) + Math.abs(r.lx.v) > 0.3 || Math.abs(r.sq.x - r.sq.t) + Math.abs(r.wob.x - r.wob.t) + Math.abs(r.tilt.x - r.tilt.t) + Math.abs(r.lean.x - r.lean.t) > 0.05 || (r.state === 'working' && !r.away)
 function* kb_all(gs) { let dt = 0; for (;;) { gs = gs.filter((g) => !g.next(dt).done); if (!gs.length) return; dt = yield } }
 function* kb_after(s, g) { yield* kb_wait(s); yield* g }
 const kb_tint = (L, i) => ({ ...L, color: shade(L.color, [1.2, 0.84, 1.34, 0.74, 1.1, 0.92][i % 6]), acc: i % 2 ? 'none' : L.acc, eyes: kb_EYES[(kb_EYES.indexOf(L.eyes) + i) % 3] })
@@ -1042,15 +1080,26 @@ function* kb_burst(job) {
 
 // ---------- frame loop ----------
 function kb_loop(now) {
-  requestAnimationFrame(kb_loop)
+  let slow = false // unfocused window or hidden board with nothing moving: poll at 4 Hz instead of every frame
+  try { slow = kb_tick1(now) } finally { if (slow) setTimeout(() => requestAnimationFrame(kb_loop), 250); else requestAnimationFrame(kb_loop) }
+}
+function kb_tick1(now) {
   const raw = kb_t0 ? Math.min(0.05, (now - kb_t0) / 1000) : 0.016
   kb_t0 = now
   try {
     if (office !== kb_seen) kb_sync()
-    if (!kb_active()) return
-    const dt = raw * kb_dbg.speed, R = kb_q$('#kb').getBoundingClientRect()
-    kb_R = { left: R.left, top: R.top }
+    if (!kb_active()) return true
+    const dt = raw * kb_dbg.speed
     if (now - kb_tick > 20000) { kb_tick = now; kb_render(false) } // relative times
+    // idle (nothing flying, no card springs, sidebar springs at rest): no layout reads, sidebar rigs at 10 Hz (blinks only)
+    if (!kb_run.size && !kb_flyers.size && !kb_clones.size && !kb_flips.size && !kb_diffSoon && kb_stop <= 0 && ![...kb_slots.values()].some((s) => !s.rig.away && kb_rigBusy(s.rig))) {
+      kb_idle += dt
+      if (kb_idle >= 0.1) { for (const s of kb_slots.values()) if (!s.rig.away) kb_rigTick(s.rig, kb_idle); kb_idle = 0 }
+      return kb_calm()
+    }
+    kb_idle = 0
+    const R = kb_q$('#kb').getBoundingClientRect()
+    kb_R = { left: R.left, top: R.top }
     for (const [root, g] of kb_run) if (g.next(dt).done) { kb_run.delete(root); kb_pump(root) }
     if (kb_diffSoon) { kb_diffSoon = false; kb_diff() }
     const dtF = kb_stop > 0 ? 0 : dt // hit-stop freezes mascots and card springs for a couple of frames
@@ -1133,6 +1182,10 @@ function kb_init() {
   const bar = kb_q$('#bar'), fit = () => root.style.setProperty('--kb-top', Math.round(bar.getBoundingClientRect().bottom + 10) + 'px')
   new ResizeObserver(fit).observe(bar); fit()
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', kb_theme)
+  // calm = unfocused window or no input for 90 s: every CSS loop freezes on its current pose, the frame loop drops to 4 Hz when idle
+  const wake = () => { kb_act = performance.now(); kb_calm() }
+  for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel', 'focus', 'blur']) addEventListener(ev, wake, { passive: true })
+  wake()
   kb_applyView()
   requestAnimationFrame(kb_loop)
 }

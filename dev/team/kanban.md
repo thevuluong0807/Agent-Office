@@ -284,3 +284,99 @@ node --experimental-websocket kanban-frames.mjs kanban-b.html kanban-v13fps kanb
 **Còn mở:**
 - Cần đo trên máy thật có GPU.
 - Nếu vẫn thiếu: chuyển chuyển động thân sang transform của phần tử `.kb-m` (được composite), tách đồ nghề ra một SVG nhỏ riêng.
+
+## Vòng 1.4 — hiệu năng (16 mascot ngồi)
+
+**Phản tư:**
+- khớp: chuyển động chỉ còn transform/opacity trên phần tử HTML (compositor); SVG tĩnh.
+- lệch: máy đo bị tiến trình khác chiếm ~900–1300% CPU trong nửa sau phiên đo, nên p95 dao động.
+- sửa: không có; số đo ghi kèm điều kiện.
+
+**Đã làm:**
+1. Ghế mascot trên thẻ, cấu trúc `.kb-sit > .kb-bd > [svg.kb-m tĩnh] + .kb-pp (SVG đồ nghề riêng)` + hạt `.kb-fx/.kb-dots/.kb-bub/.kb-glw`:
+   - chuyển động thân chạy trên `.kb-bd`, đồ nghề trên `.kb-pp`;
+   - không còn animation CSS nào trên node bên trong SVG;
+   - mắt không chớp (chớp mắt cần animate bên trong SVG); nhìn theo kính lúp → đổi thành nghiêng đầu.
+2. Sidebar:
+   - thở/đung đưa chuyển sang CSS trên `<svg>`, compositor lo (cờ `rig.css`);
+   - rig JS chỉ còn lò xo + chớp mắt, nên hết `setAttribute` mỗi khung cho 11 mascot.
+3. Vòng rAF khi không có gì chuyển động (không trip, flyer, clone, FLIP, lò xo sidebar):
+   - không đọc layout;
+   - rig sidebar chạy 10 Hz.
+4. Chế độ "calm" (`#kb.kb-calm`):
+   - bật khi cửa sổ mất focus, hoặc khi không có thao tác 90 s và không có thẻ đổi cột;
+   - mọi loop CSS dừng ở tư thế hiện tại (`animation-play-state: paused`);
+   - vòng JS đang rảnh hạ còn 4 Hz (`setTimeout` 250 ms); cũng 4 Hz khi Kanban ẩn;
+   - có thẻ đổi cột hoặc thao tác thì "thức" lại.
+5. Huy hiệu "đang làm" trong sidebar: animation box-shadow (repaint mỗi khung) → opacity/scale.
+6. Thẻ đổi chữ (thời gian) không dựng lại ghế: giữ nguyên layer và pha loop (`el._seat`).
+7. `kanban-frames.mjs` bật `Emulation.setFocusEmulationEnabled` để headless chạy như cửa sổ có focus.
+
+**Cảnh đo:** `dev/out/kanban-many.html`, dựng lại từ bản hiện tại. Harness tự thêm 8 thẻ doing và 1500 thẻ done khi tên file là `kanban-many.html` hoặc hash `#seats` → 16 mascot ngồi. Bản trước (1.3, cùng cảnh): `scratchpad/before/kanban-many.html`.
+
+**Số đo:** GPU=1, 1280×1500, 300 khung cuối; `hasFocus` ép true để loop chạy thật.
+
+| | median | p95 |
+|---|---|---|
+| Trước (1.3) | 66,6–83 ms | 83–200 ms |
+| Sau, lúc máy rảnh | 16,7 ms | 16,7–16,8 ms (5/6 lần) |
+| Sau, lúc máy bị tiến trình khác chiếm ~900% CPU | 16,7 ms | 33,4 ms (40–140/300 khung > 20 ms) |
+
+CPU (top, tiến trình Chrome):
+
+| | renderer | gpu-process |
+|---|---|---|
+| Trước, có focus | 110% | 54% |
+| Sau, có focus, loop chạy | 28–32% | 34–42% |
+| Sau, mất focus / calm | 2,8–5% | 0,7–1,4% |
+
+Đo phân rã:
+- tắt toàn bộ animation CSS còn renderer 3,5%;
+- tắt riêng ghế còn ~26%;
+- tắt riêng shimmer thanh tiến độ không đổi.
+
+Vậy phần còn lại là chi phí cố định khi có *bất kỳ* animation liên tục (sinh khung 60 Hz), không tỉ lệ số mascot. Muốn giảm tiếp chỉ có cách ngưng loop sớm hơn: calm sau 90 s đã làm điều đó.
+
+**Kiểm tra:**
+- `node build.mjs`; `node worker.test.mjs` → ok;
+- hồi quy s11: 0 trip/hold/clone;
+- trip To-do → ngồi → Done → về, và sub → Done → nhập lại: giữ nguyên (`kanban-v14t`);
+- sheet 8 loại sau đổi cấu trúc: `dev/out/kanban-v14-kinds.png` (giống 1.3, đồ nghề đúng vị trí).
+
+**Còn mở:** đo lại p95 khi máy không bị tải nền.
+
+## Vòng 1.5 — mascot sắc nét, giao diện sắc
+
+**Phản tư:** khớp: mascot dạng khối cắt facet, viền, góc 3/4, biểu cảm; giao diện đổ bóng gọn, góc 9 px, nét icon đồng nhất. Lệch: không có. Sửa: không có.
+
+**Mascot (`kb_svg(L, px, cls, expr)`), vẫn là một SVG tĩnh cho mỗi tư thế:**
+- Viền hợp nhất: toàn bộ hình được vẽ nét 2,6 đơn vị phía sau bằng màu tối 0,36, rồi phủ màu nền lên. Kết quả là viền ngoài khoảng 1–1,5 px, không có đường nối giữa thân và chi tiết.
+- Facet phẳng 3 tông, clip theo khối: mặt trên-trái sáng, mặt dưới-trái sáng vừa, cạnh phải tối, dải đáy tối. Điểm sáng là hình tứ giác cạnh cứng cộng một ô vuông nhỏ. Bỏ gradient tròn mềm.
+- Góc nhìn 3/4: mặt dịch sang phải 3 đơn vị, mắt xa nhỏ hơn mắt gần, má hồng lệch theo. Kính râm và kính cận vẽ lại kiểu bất đối xứng.
+- Biểu cảm `expr` gồm calm, focus, ask, worry, happy: lông mày và miệng đổi theo.
+  - Mascot ngồi trên thẻ: mặc định focus; "?" → ask; "!" → worry; chat → happy; thẻ chạy lâu → calm.
+  - Sidebar và mascot đang bay: calm.
+- Chi tiết bóng dáng theo họ: tuft, antenna, horn hoặc tai gấu, nằm trong cùng khối và cùng clip nên luôn liền khối. Gán cho ghost, mochi, bean; cat và bun đã có tai, drop đã có chóp nhọn.
+- Mũ lưỡi trai và mũ len vẽ qua clip của thân, có thêm mặt sáng.
+
+**Giao diện:**
+- Bóng thẻ: viền hairline 1 px inset cộng bóng ngắn nhiều lớp (1–3 px) cho cả nền tối và sáng. Bóng thẻ khi nhấc lên cũng thu gọn lại.
+- Góc bo: thẻ, nút sidebar, ô chờ và clone 9 px; cột và sidebar 12 px; ghế avatar 10 px.
+- Cột có viền hairline. Viền nét đứt 1 px thay cho 1,5 px.
+- Chữ:
+  - `--kb-mut` đậm hơn (trộn 20% màu chữ chính);
+  - tiêu đề thẻ đậm 650;
+  - `text-rendering: optimizeLegibility`.
+- Icon: nét luôn 1,5 px ở mọi cỡ (`stroke-width = 36/size` trên lưới 24), `shape-rendering: geometricPrecision`.
+- Focus ring giữ 2 px, offset 2 px.
+
+**Ảnh** (trong `dev/out`):
+- `kanban-v15-lineup.png`: trên là trước, dưới là sau; 12 mascot với các biểu cảm, cộng hàng mini 20/46 px trên nền trắng.
+- `kanban-v15-dark.png`, `kanban-v15-light.png`: cả bảng ở DPR 1.
+- `kanban-v15x2-*.png`: DPR 2.
+- `kanban-v15-zoom-dpr1.png`: phóng 2× theo nearest; `kanban-v15-zoom-dpr2.png`.
+
+**Kiểm tra:**
+- `node build.mjs`, `node worker.test.mjs`, `node tasks.test.mjs` đều in ok.
+- Hồi quy s11 và luồng trip (`kanban-v15t`) giữ nguyên.
+- Hiệu năng (cảnh 1.4: GPU=1, 16 mascot, có focus): median 16,7 ms ở cả 3 lần. p95 lần lượt 16,8 / 33,3 / 33,4 ms. Trong lúc đo, máy đang bị tiến trình khác chiếm CPU (Chrome khác khoảng 100%, python 900% ở các lần đo trước), nên p95 lúc 16,8 lúc 33,4 tùy thời điểm.

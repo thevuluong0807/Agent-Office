@@ -1,6 +1,6 @@
 /* Chủ sở hữu: Kanban-Agent. Chế độ xem Kanban (dev/KANBAN.md, vòng 1.1). Token màu kế thừa 00-base (--bg/--fg/--surface…), lớp .kb-light cho nền sáng. */
 /* ---------- view switch on #bar; office-only controls step aside while the board is shown ---------- */
-.kb-seg { display: inline-flex; flex: none; padding: 2px; gap: 2px; border-radius: 11px; background: rgba(0, 0, 0, 0.22); border: 1px solid rgba(255, 255, 255, 0.08); }
+.kb-seg { display: inline-flex; flex: none; padding: 2px; gap: 2px; border-radius: 9px; background: rgba(0, 0, 0, 0.22); border: 1px solid rgba(255, 255, 255, 0.08); }
 #bar .kb-seg .btn { height: 28px; min-height: 28px; border-radius: 9px; border-color: transparent; background: transparent; padding: 0 10px; color: #c9c6d4; }
 #bar .kb-seg .btn:hover:not([aria-pressed=true]) { background: rgba(255, 255, 255, 0.08); color: #eceaf3; }
 #bar .kb-seg .btn[aria-pressed=true] { background: rgba(255, 255, 255, 0.14); color: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.1); }
@@ -9,38 +9,39 @@ body.kb-on #pick, body.kb-on #bar label.swatch, body.kb-on #tools, body.kb-on #b
 body.kb-on #c, body.kb-on #c3d, body.kb-on #empty, body.kb-on > .card, body.kb-on > .panel, body.kb-on > .floatbar:not(#bar) { visibility: hidden !important; pointer-events: none !important; }
 
 /* ---------- surface: calm, few borders, one accent per kind ---------- */
-#kb { --kb-fg: var(--fg); --kb-mut: var(--muted); --kb-line: rgba(255, 255, 255, 0.06); --kb-line2: rgba(255, 255, 255, 0.12);
+#kb { --kb-fg: var(--fg); --kb-mut: color-mix(in srgb, var(--muted) 80%, var(--fg)); --kb-line: rgba(255, 255, 255, 0.07); --kb-line2: rgba(255, 255, 255, 0.14);
   --kb-panel: rgba(255, 255, 255, 0.025); --kb-card: color-mix(in srgb, var(--surface) 94%, #fff); --kb-card-h: color-mix(in srgb, var(--surface) 89%, #fff);
-  --kb-sh: 0 1px 0 rgba(255, 255, 255, 0.035) inset, 0 6px 14px -10px rgba(0, 0, 0, 0.75); --kb-todo: #9a98b0; --kb-doing: #f5a04a; --kb-done: #37c98c; --kb-focus: #f59e42;
+  --kb-sh: 0 0 0 1px rgba(255, 255, 255, 0.055) inset, 0 1px 2px rgba(0, 0, 0, 0.45), 0 3px 6px -3px rgba(0, 0, 0, 0.4); --kb-todo: #9a98b0; --kb-doing: #f5a04a; --kb-done: #37c98c; --kb-focus: #f59e42;
   position: absolute; inset: 0; z-index: 3; display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 12px; padding: var(--kb-top, 64px) 14px 14px; overflow: hidden;
-  color: var(--kb-fg); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased;
+  color: var(--kb-fg); font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility;
   background: radial-gradient(1000px 480px at 30% -14%, rgba(245, 160, 74, 0.07), transparent 62%), var(--bg); }
 #kb[hidden] { display: none; }
-#kb.kb-light { --kb-fg: var(--orca-foreground, #1f1d26); --kb-mut: var(--orca-muted-foreground, #6c6a78); --kb-line: rgba(30, 28, 50, 0.07); --kb-line2: rgba(30, 28, 50, 0.14);
-  --kb-panel: rgba(30, 28, 60, 0.03); --kb-card: #fff; --kb-card-h: #fff; --kb-sh: 0 1px 2px rgba(30, 28, 60, 0.06), 0 4px 12px -8px rgba(30, 28, 60, 0.25);
+#kb.kb-light { --kb-fg: var(--orca-foreground, #1f1d26); --kb-mut: color-mix(in srgb, var(--orca-muted-foreground, #6c6a78) 85%, #1f1d26); --kb-line: rgba(30, 28, 50, 0.07); --kb-line2: rgba(30, 28, 50, 0.14);
+  --kb-panel: rgba(30, 28, 60, 0.03); --kb-card: #fff; --kb-card-h: #fff; --kb-sh: 0 0 0 1px rgba(30, 28, 50, 0.09), 0 1px 2px rgba(30, 28, 60, 0.08), 0 3px 6px -4px rgba(30, 28, 60, 0.12);
   --kb-todo: #85839a; --kb-doing: #e3831f; --kb-done: #1fa974; --kb-focus: #e3831f;
   background: radial-gradient(1000px 480px at 30% -14%, rgba(227, 131, 31, 0.06), transparent 62%), var(--bg); }
 #kb .kb-probe { position: absolute; width: 0; height: 0; background: var(--bg); pointer-events: none; }
 #kb :focus-visible { outline: 2px solid var(--kb-focus); outline-offset: 2px; }
+#kb svg[stroke] { shape-rendering: geometricPrecision; }
 #kb button { font: inherit; color: inherit; }
 .kb-grow { flex: 1; }
 
 /* ---------- sidebar: agents ---------- */
-.kb-side { min-height: 0; display: flex; flex-direction: column; border-radius: 16px; background: var(--kb-panel); padding: 12px 8px 8px; }
+.kb-side { min-height: 0; display: flex; flex-direction: column; border-radius: 12px; background: var(--kb-panel); padding: 12px 8px 8px; }
 .kb-side-h { display: flex; align-items: baseline; justify-content: space-between; padding: 0 8px 8px; }
 .kb-eyebrow { font: 650 10.5px/1.2 system-ui; letter-spacing: .12em; text-transform: uppercase; color: var(--kb-mut); }
 .kb-side-n { font-size: 11px; color: var(--kb-mut); }
 .kb-dock-list { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: flex; flex-direction: column; gap: 2px; scrollbar-width: none; }
 .kb-dock-list::-webkit-scrollbar { display: none; }
 .kb-agent { flex: none; width: 100%; height: auto; display: flex; align-items: center; gap: 10px; padding: 5px 8px 5px 4px; text-align: left; white-space: normal;
-  border-radius: 12px; border: 1px solid transparent; background: transparent !important; cursor: pointer; transition: background-color .18s, border-color .18s, opacity .25s, filter .25s; }
+  border-radius: 9px; border: 1px solid transparent; background: transparent !important; cursor: pointer; transition: background-color .18s, border-color .18s, opacity .25s, filter .25s; }
 .kb-agent:hover { background: rgba(255, 255, 255, 0.045) !important; }
 #kb.kb-light .kb-agent:hover { background: rgba(30, 28, 60, 0.05) !important; }
 .kb-agent:active { transform: none; }
 .kb-agent.kb-pick { border-color: color-mix(in srgb, var(--lc) 60%, transparent); background: color-mix(in srgb, var(--lc) 9%, transparent) !important; }
 .kb-agent.kb-off { opacity: .4; filter: saturate(.3); }
 .kb-agent.kb-off:hover { opacity: .75; }
-.kb-seat { position: relative; flex: none; width: 50px; height: 50px; display: grid; place-items: end center; border-radius: 14px;
+.kb-seat { position: relative; flex: none; width: 50px; height: 50px; display: grid; place-items: end center; border-radius: 10px;
   background: color-mix(in srgb, var(--lc) 13%, transparent); }
 .kb-seat .kb-m { display: block; overflow: visible; margin-bottom: 1px; transition: opacity .12s; }
 .kb-agent.kb-away .kb-seat .kb-m { opacity: 0; }
@@ -61,8 +62,8 @@ body.kb-on #c, body.kb-on #c3d, body.kb-on #empty, body.kb-on > .card, body.kb-o
 .kb-a-now { font-size: 11.5px; line-height: 1.3; color: var(--kb-mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kb-st-work .kb-a-now { color: var(--kb-fg); opacity: .82; }
 .kb-st-work .kb-a-name::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 6px; vertical-align: 2px; border-radius: 50%; background: var(--kb-doing);
-  animation: kb-pulse 1.6s ease-out infinite; }
-@keyframes kb-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--kb-doing) 60%, transparent); } 70%, 100% { box-shadow: 0 0 0 6px transparent; } }
+  animation: kb-pulse 1.6s ease-in-out infinite; }
+@keyframes kb-pulse { 0%, 100% { opacity: 1; transform: none; } 50% { opacity: .35; transform: scale(.8); } } /* opacity/transform: no repaint (was box-shadow) */
 .kb-filter { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 8px 8px 2px; font-size: 11px; color: var(--kb-mut); border-top: 1px solid var(--kb-line); margin-top: 6px; }
 .kb-clear { display: inline-flex; align-items: center; gap: 4px; height: 24px; min-height: 24px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--kb-line2); background: transparent; cursor: pointer; font-size: 11px; }
 .kb-clear:hover { border-color: var(--kb-fg); background: transparent; }
@@ -70,8 +71,8 @@ body.kb-on #c, body.kb-on #c3d, body.kb-on #empty, body.kb-on > .card, body.kb-o
 /* ---------- main: top bar, KPIs, board ---------- */
 .kb-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
 .kb-top { flex: none; display: flex; align-items: center; gap: 10px; padding: 2px 4px 0; }
-.kb-logo { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; color: #fff;
-  background: linear-gradient(140deg, #ffb35c, #f07a3a); box-shadow: 0 4px 14px -4px rgba(240, 122, 58, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+.kb-logo { flex: none; width: 34px; height: 34px; display: grid; place-items: center; border-radius: 9px; color: #fff;
+  background: linear-gradient(140deg, #ffb35c, #f07a3a); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 2px 6px -2px rgba(240, 122, 58, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
 .kb-brand { min-width: 0; }
 .kb-h { margin: 0; font: 750 16px/1.2 system-ui; letter-spacing: -0.015em; white-space: nowrap; }
 .kb-sub { margin: 1px 0 0; font-size: 11.5px; color: var(--kb-mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -96,7 +97,7 @@ body.kb-on #c, body.kb-on #c3d, body.kb-on #empty, body.kb-on > .card, body.kb-o
 
 /* ---------- board ---------- */
 .kb-board { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-.kb-col { --cc: var(--kb-todo); position: relative; min-height: 0; display: flex; flex-direction: column; border-radius: 16px; background: var(--kb-panel); }
+.kb-col { --cc: var(--kb-todo); position: relative; min-height: 0; display: flex; flex-direction: column; border-radius: 12px; background: var(--kb-panel); box-shadow: 0 0 0 1px var(--kb-line) inset; }
 .kb-col[data-s=doing] { --cc: var(--kb-doing); }
 .kb-col[data-s=done] { --cc: var(--kb-done); }
 .kb-col-h { flex: none; display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 8px; padding: 12px 14px 8px; }
@@ -108,7 +109,7 @@ body.kb-on #c, body.kb-on #c3d, body.kb-on #empty, body.kb-on > .card, body.kb-o
   scrollbar-width: thin; scrollbar-color: var(--kb-line2) transparent; overscroll-behavior: contain; }
 .kb-list::-webkit-scrollbar { width: 6px; } .kb-list::-webkit-scrollbar-thumb { background: var(--kb-line2); border-radius: 6px; }
 .kb-empty { position: absolute; left: 12px; right: 12px; top: 66px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 22px 16px; text-align: center;
-  border: 1.5px dashed var(--kb-line2); border-radius: 12px; color: var(--kb-mut); pointer-events: none; }
+  border: 1px dashed var(--kb-line2); border-radius: 9px; color: var(--kb-mut); pointer-events: none; }
 .kb-empty[hidden] { display: none; }
 .kb-empty b { font: 650 12.5px/1.3 system-ui; color: var(--kb-fg); opacity: .8; }
 .kb-empty span { font-size: 11.5px; max-width: 220px; }
@@ -117,7 +118,7 @@ body.kb-on #c, body.kb-on #c3d, body.kb-on #empty, body.kb-on > .card, body.kb-o
 .kb-more:hover { color: var(--kb-fg); border-style: solid; background: transparent !important; }
 
 /* ---------- cards: compact, no heavy chips ---------- */
-.kb-card { --kc: #5aa2ff; --gc: transparent; position: relative; flex: none; padding: 9px 12px 9px 12px; border-radius: 11px; background: var(--kb-card);
+.kb-card { --kc: #5aa2ff; --gc: transparent; position: relative; flex: none; padding: 9px 12px 9px 12px; border-radius: 9px; background: var(--kb-card);
   border: 1px solid transparent; box-shadow: var(--kb-sh); cursor: pointer; outline: none; content-visibility: auto; contain-intrinsic-size: auto 92px;
   transition: background-color .15s, border-color .15s; user-select: none; }
 .kb-card:hover { background: var(--kb-card-h); border-color: var(--kb-line2); }
@@ -128,7 +129,7 @@ body.kb-on #c, body.kb-on #c3d, body.kb-on #empty, body.kb-on > .card, body.kb-o
 .kb-key { font: 600 11px/1 ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace; letter-spacing: .02em; }
 .kb-grp { display: inline-flex; align-items: center; gap: 2px; font: 600 10.5px/1 system-ui; color: var(--gc); }
 .kb-time { margin-left: auto; font-size: 11px; font-variant-numeric: tabular-nums; }
-.kb-c-title { margin: 0; font: 640 13.5px/1.35 system-ui; letter-spacing: -0.003em; color: var(--kb-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kb-c-title { margin: 0; font: 650 13.5px/1.35 system-ui; letter-spacing: 0; color: var(--kb-fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kb-c-act { margin: 1px 0 0; font-size: 12px; line-height: 1.4; color: var(--kb-mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kb-bar { display: block; height: 3px; margin: 7px 0 1px; border-radius: 2px; background: var(--kb-line); overflow: hidden; }
 .kb-bar b { position: relative; display: block; height: 100%; border-radius: 2px; background: var(--kb-doing); overflow: hidden; transition: width .6s ease; }
@@ -155,7 +156,7 @@ body.kb-on #c, body.kb-on #c3d, body.kb-on #empty, body.kb-on > .card, body.kb-o
 .kb-dim { color: var(--kb-mut); }
 @keyframes kb-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 /* being carried: the slot it leaves / lands in shows as a dashed outline */
-.kb-card.kb-hold { background: transparent; box-shadow: none; border: 1.5px dashed var(--kb-line2); }
+.kb-card.kb-hold { background: transparent; box-shadow: none; border: 1px dashed var(--kb-line2); }
 .kb-card.kb-hold > * { visibility: hidden; }
 .kb-card.kb-hold::before { display: none; }
 .kb-card.kb-landed { animation: kb-glow 1s ease-out; }
@@ -168,9 +169,9 @@ body.kb-on #c, body.kb-on #c3d, body.kb-on #empty, body.kb-on > .card, body.kb-o
 .kb-flyer .kb-m { display: block; overflow: visible; }
 .kb-clone { position: absolute !important; left: 0; top: 0; margin: 0; content-visibility: visible; will-change: transform; cursor: grabbing; }
 .kb-clone::before { display: none; }
-.kb-clone::after { content: ''; position: absolute; inset: -1px; border-radius: 11px; pointer-events: none; opacity: 0; transition: opacity .2s;
-  box-shadow: 0 24px 38px -12px rgba(0, 0, 0, 0.65), 0 8px 14px -6px rgba(0, 0, 0, 0.35); }
-#kb.kb-light .kb-clone::after { box-shadow: 0 22px 36px -14px rgba(30, 28, 60, 0.38), 0 8px 14px -8px rgba(30, 28, 60, 0.22); }
+.kb-clone::after { content: ''; position: absolute; inset: -1px; border-radius: 9px; pointer-events: none; opacity: 0; transition: opacity .2s;
+  box-shadow: 0 14px 22px -12px rgba(0, 0, 0, 0.6), 0 3px 6px -2px rgba(0, 0, 0, 0.4); }
+#kb.kb-light .kb-clone::after { box-shadow: 0 14px 22px -12px rgba(30, 28, 60, 0.35), 0 3px 6px -3px rgba(30, 28, 60, 0.2); }
 .kb-clone.kb-lifted::after { opacity: 1; }
 .kb-dust { position: absolute; border-radius: 50%; background: color-mix(in srgb, var(--kb-fg) 30%, transparent); }
 .kb-streak { position: absolute; border-radius: 4px; background: color-mix(in srgb, var(--kb-fg) 34%, transparent); }
@@ -201,79 +202,84 @@ body.kb-on #c, body.kb-on #c3d, body.kb-on #empty, body.kb-on > .card, body.kb-o
 .kb-boom { position: absolute; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 255, 255, 0.85), rgba(255, 220, 160, 0.35) 55%, transparent); }
 .kb-shard { position: absolute; background: var(--kb-card); border: 1px solid var(--kb-line2); clip-path: polygon(0 0, 100% 18%, 74% 100%, 10% 72%); }
 
-/* ---------- seated mascot on In-progress cards (vòng 1.3): CSS loops only, per-mascot speed/phase via --d / --dl ----------
-   Size matches kb_spot(): width w = (min(card h, 112) - 30) * 1.08 (head stays under the time row), feet 8px + 21/64 w from the right, 5px above the bottom.
-   Off-screen cards are skipped by content-visibility: auto, so their loops do not run; the whole board is display:none when hidden. */
+/* ---------- seated mascot on In-progress cards (vòng 1.3, perf vòng 1.4) ----------
+   The mascot SVG is static (rasterised once). All motion is transform/opacity on HTML wrappers, so it runs on the compositor:
+   .kb-bd = body (bob / squash / tilt), .kb-pp = held tool (own small SVG), .kb-fx / .kb-dots / .kb-bub = particles.
+   Size matches kb_spot(): w = (min(card h, 112) - 30) * 1.08, feet 8px + 21/64 w from the right, 5px above the bottom.
+   Loops stop when the board is hidden (display:none), off-screen (content-visibility on cards) and freeze when the window is unfocused (.kb-calm). */
 .kb-sit { position: absolute; top: 0; right: 0; width: 0; height: min(100%, 112px); pointer-events: none; }
-.kb-sit .kb-m { position: absolute; right: 8px; bottom: calc(5px - (100% - 30px) * 0.10125); width: auto; height: calc((100% - 30px) * 1.11375); translate: 17.19% 0;
-  overflow: visible; transform-origin: 50% 91%; will-change: transform; } /* own layer: a looping prop re-rasters only the mascot, not the card text */
+.kb-bd { position: absolute; right: 8px; bottom: calc(5px - (100% - 30px) * 0.10125); height: calc((100% - 30px) * 1.11375); aspect-ratio: 64 / 66; translate: 17.19% 0;
+  transform-origin: 50% 91%; will-change: transform; }
+.kb-bd > .kb-m { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 91%; }
+.kb-pp { position: absolute; width: 93.75%; height: 90.91%; transform-origin: 50% 50%; will-change: transform; }
+.kb-pp > svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .kb-seated .kb-c-title, .kb-seated .kb-c-act { padding-right: 62px; }
 .kb-seated .kb-bar { margin-right: 62px; }
 .kb-seated .kb-who { visibility: hidden; }
 .kb-same { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px 0 2px; height: 17px; border-radius: 9px; font-size: 10.5px; background: var(--kb-line); color: var(--kb-mut); white-space: nowrap; }
 .kb-same .kb-mini { width: 14px; height: 14px; overflow: visible; }
-.kb-sit * { animation-duration: var(--d); animation-delay: var(--dl); animation-iteration-count: infinite; animation-timing-function: ease-in-out; }
-.kb-sit .kb-blinks { transform-box: fill-box; transform-origin: center; animation-name: kb-blink; animation-duration: calc(var(--d) * 2.7); }
-@keyframes kb-blink { 0%, 93%, 100% { transform: none; } 96.5% { transform: scaleY(.1); } }
+.kb-bd, .kb-pp, .kb-sit i { animation-duration: var(--d); animation-delay: var(--dl); animation-iteration-count: infinite; animation-timing-function: ease-in-out; }
 .kb-sit .kb-fx, .kb-sit .kb-dots, .kb-sit .kb-bub { position: absolute; opacity: 0; }
 .kb-sit .kb-fx2 { display: none; }
+#kb.kb-calm .kb-sit, #kb.kb-calm .kb-sit *, #kb.kb-calm .kb-bar b::after, #kb.kb-calm .kb-a-name::after, #kb.kb-calm .kb-seat .kb-m, #kb.kb-calm .kb-badge { animation-play-state: paused !important; }
 /* code: key taps, screen flicker, an occasional </> */
-.kb-w-code .kb-r { animation-name: kb-tap; animation-duration: calc(var(--d) / 3); }
-@keyframes kb-tap { 0%, 100% { transform: none; } 30% { transform: translateY(.9px) scale(1.01, .985); } 60% { transform: translateY(.2px); } }
-.kb-w-code .kb-pa circle { animation-name: kb-flick; animation-duration: calc(var(--d) * .7); animation-timing-function: steps(1); }
-@keyframes kb-flick { 0% { opacity: 1; } 20% { opacity: .35; } 35% { opacity: 1; } 70% { opacity: .65; } }
+.kb-w-code .kb-bd { animation-name: kb-tap; animation-duration: calc(var(--d) / 3); }
+@keyframes kb-tap { 0%, 100% { transform: none; } 30% { transform: translateY(1.2px) scale(1.01, .985); } 60% { transform: translateY(.3px); } }
+.kb-glw { position: absolute; left: 50%; top: 35%; width: 12%; height: 12%; margin: -6% 0 0 -6%; border-radius: 50%; background: radial-gradient(closest-side, #fff6d0, rgba(255, 210, 122, 0)); animation-name: kb-flick; animation-duration: calc(var(--d) * .7); animation-timing-function: steps(1); }
+@keyframes kb-flick { 0% { opacity: 1; } 20% { opacity: .2; } 35% { opacity: .9; } 70% { opacity: .5; } }
 .kb-w-code .kb-fx { right: 14px; bottom: 58px; font: 700 10px/1 ui-monospace, monospace; color: var(--kc); animation: kb-rise calc(var(--d) * 3) var(--dl) infinite ease-out; }
 .kb-w-code .kb-fx::before { content: '</>'; }
 @keyframes kb-rise { 0%, 62% { opacity: 0; transform: translateY(6px) scale(.7); } 70% { opacity: .95; transform: none; } 100% { opacity: 0; transform: translateY(-16px) scale(.9); } }
 /* fix: wind-up, bonk, tiny impact squash + spark */
-.kb-w-fix .kb-pa { animation-name: kb-bonk; }
+.kb-w-fix .kb-pp { animation-name: kb-bonk; }
 @keyframes kb-bonk { 0%, 100% { transform: none; animation-timing-function: ease-in; } 45% { transform: rotate(-42deg); animation-timing-function: cubic-bezier(.5, 0, 1, .5); } 56% { transform: rotate(9deg); } 64% { transform: rotate(-3deg); } 72% { transform: none; } }
-.kb-w-fix .kb-r { animation-name: kb-impact; }
+.kb-w-fix .kb-bd { animation-name: kb-impact; }
 @keyframes kb-impact { 0%, 54%, 100% { transform: none; } 58% { transform: scale(1.05, .93); } 66% { transform: scale(.98, 1.03); } 74% { transform: none; } }
 .kb-w-fix .kb-fx { right: 2px; bottom: 34px; color: #ffd27a; font-size: 12px; animation: kb-spk var(--d) var(--dl) infinite ease-out; }
 .kb-w-fix .kb-fx::before { content: '✦'; }
 @keyframes kb-spk { 0%, 54% { opacity: 0; transform: scale(.3); } 58% { opacity: 1; transform: scale(1.25); } 78%, 100% { opacity: 0; transform: scale(.8) rotate(40deg); } }
-/* research: magnifier scans, head tilts, eyes follow */
-.kb-w-research .kb-pa { animation-name: kb-scan; animation-duration: calc(var(--d) * 1.5); animation-direction: alternate; }
-@keyframes kb-scan { from { transform: translate(-3px, 0) rotate(-12deg); } to { transform: translate(3px, -1px) rotate(12deg); } }
-.kb-w-research .kb-r { animation-name: kb-tilt; animation-duration: calc(var(--d) * 1.5); animation-direction: alternate; }
-@keyframes kb-tilt { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
-.kb-w-research .kb-f { animation-name: kb-look; animation-duration: calc(var(--d) * 1.5); animation-direction: alternate; }
-@keyframes kb-look { from { transform: translateX(-1.6px); } to { transform: translateX(1.6px); } }
+/* research: magnifier scans, head tilts */
+.kb-w-research .kb-pp { animation-name: kb-scan; animation-duration: calc(var(--d) * 1.5); animation-direction: alternate; }
+@keyframes kb-scan { from { transform: translate(-4px, 0) rotate(-12deg); } to { transform: translate(4px, -1.5px) rotate(12deg); } }
+.kb-w-research .kb-bd { animation-name: kb-tilt; animation-duration: calc(var(--d) * 1.5); animation-direction: alternate; }
+@keyframes kb-tilt { from { transform: rotate(-3.5deg); } to { transform: rotate(3.5deg); } }
 /* ui: brush strokes leave a fading swatch */
-.kb-w-ui .kb-pa { animation-name: kb-stroke; }
-@keyframes kb-stroke { 0%, 100% { transform: rotate(8deg); } 50% { transform: rotate(-30deg) translateY(-1px); } }
+.kb-w-ui .kb-pp { animation-name: kb-stroke; }
+@keyframes kb-stroke { 0%, 100% { transform: rotate(8deg); } 50% { transform: rotate(-30deg) translateY(-1.5px); } }
 .kb-w-ui .kb-fx { right: 50px; bottom: 26px; width: 16px; height: 7px; border-radius: 6px; background: var(--kc); transform-origin: 100% 50%; animation: kb-swatch var(--d) var(--dl) infinite ease-out; }
 @keyframes kb-swatch { 0%, 30% { opacity: 0; transform: scaleX(.2); } 55% { opacity: .75; transform: scaleX(1); } 100% { opacity: 0; transform: scaleX(1.15) translateX(-3px); } }
 /* test: flask shake, bubbles */
-.kb-w-test .kb-pa { animation-name: kb-shake; animation-duration: calc(var(--d) / 2.5); }
+.kb-w-test .kb-pp { animation-name: kb-shake; animation-duration: calc(var(--d) / 2.5); }
 @keyframes kb-shake { 0%, 100% { transform: rotate(-10deg); } 50% { transform: rotate(12deg); } }
 .kb-w-test .kb-fx, .kb-w-test .kb-fx2 { display: block; right: 12px; bottom: 40px; width: 5px; height: 5px; border-radius: 50%; border: 1.5px solid #7be08a; animation: kb-bubl var(--d) var(--dl) infinite ease-out; }
 .kb-w-test .kb-fx2 { right: 17px; animation-delay: calc(var(--dl) - var(--d) / 2); }
 @keyframes kb-bubl { 0% { opacity: 0; transform: scale(.4); } 20% { opacity: .9; } 100% { opacity: 0; transform: translate(-4px, -22px) scale(1); } }
 /* docs: pencil scribble, a page flip now and then */
-.kb-w-docs .kb-pa { animation-name: kb-scrib; animation-duration: calc(var(--d) / 2); }
-@keyframes kb-scrib { 0%, 100% { transform: none; } 25% { transform: translate(1.2px, -.6px); } 50% { transform: translate(-.6px, .4px); } 75% { transform: translate(.8px, .8px); } }
+.kb-w-docs .kb-pp { animation-name: kb-scrib; animation-duration: calc(var(--d) / 2); }
+@keyframes kb-scrib { 0%, 100% { transform: none; } 25% { transform: translate(1.6px, -.8px); } 50% { transform: translate(-.8px, .6px); } 75% { transform: translate(1.1px, 1.1px); } }
 .kb-w-docs .kb-fx { right: 44px; bottom: 16px; width: 12px; height: 15px; border-radius: 2px; background: #fbfaf6; box-shadow: 0 0 0 1px #cfcab9 inset; transform-origin: 0 50%; animation: kb-page calc(var(--d) * 3) var(--dl) infinite ease-in-out; }
 @keyframes kb-page { 0%, 78% { opacity: 0; transform: none; } 82% { opacity: 1; transform: none; } 92% { opacity: 1; transform: scaleX(-1); } 100% { opacity: 0; transform: scaleX(-1); } }
 /* ops: lift the box */
-.kb-w-ops .kb-pa { animation-name: kb-lift; }
-@keyframes kb-lift { 0%, 100% { transform: none; } 45%, 60% { transform: translateY(-7px); } }
-.kb-w-ops .kb-r { animation-name: kb-heave; }
+.kb-w-ops .kb-pp { animation-name: kb-lift; }
+@keyframes kb-lift { 0%, 100% { transform: none; } 45%, 60% { transform: translateY(-10px); } }
+.kb-w-ops .kb-bd { animation-name: kb-heave; }
 @keyframes kb-heave { 0%, 100% { transform: scale(1.03, .96); } 45%, 60% { transform: scale(.98, 1.03); } }
 /* chat: sway, speech dots */
-.kb-w-chat .kb-r { animation-name: kb-sway; animation-direction: alternate; }
+.kb-w-chat .kb-bd { animation-name: kb-sway; animation-direction: alternate; }
 @keyframes kb-sway { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg); } }
 .kb-sit .kb-dots { opacity: 1; right: 8px; bottom: 58px; display: flex; gap: 2px; padding: 4px 5px; border-radius: 9px 9px 9px 2px; background: var(--kb-card-h); box-shadow: 0 0 0 1px var(--kb-line2) inset; }
-.kb-dots b { width: 4px; height: 4px; border-radius: 50%; background: var(--kb-mut); animation-name: kb-dot; }
+.kb-dots b { width: 4px; height: 4px; border-radius: 50%; background: var(--kb-mut); animation: kb-dot var(--d) var(--dl) infinite ease-in-out; }
 .kb-dots b:nth-child(2) { animation-delay: calc(var(--dl) + var(--d) * .15); } .kb-dots b:nth-child(3) { animation-delay: calc(var(--dl) + var(--d) * .3); }
 @keyframes kb-dot { 0%, 60%, 100% { transform: none; opacity: .45; } 30% { transform: translateY(-2.5px); opacity: 1; } }
 /* waiting for the user: stop working, show ! / ? */
-.kb-sit.kb-ov .kb-r, .kb-sit.kb-ov .kb-pa, .kb-sit.kb-ov .kb-f, .kb-sit.kb-ov .kb-fx, .kb-sit.kb-ov .kb-dots { animation: none; }
+.kb-sit.kb-ov .kb-bd, .kb-sit.kb-ov .kb-pp, .kb-sit.kb-ov .kb-glw, .kb-sit.kb-ov .kb-fx, .kb-sit.kb-ov .kb-dots, .kb-sit.kb-ov .kb-dots b { animation: none; will-change: auto; }
 .kb-sit.kb-ov .kb-fx, .kb-sit.kb-ov .kb-dots { opacity: 0; }
 .kb-sit .kb-bub { opacity: 1; right: 16px; bottom: 60px; width: 19px; height: 19px; display: grid; place-items: center; border-radius: 50% 50% 50% 4px; background: #f5a04a; color: #241a10;
   font: 800 12px/1 system-ui; font-style: normal; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3); animation: kb-bob 1.6s var(--dl) infinite ease-in-out; }
 @keyframes kb-bob { 0%, 100% { transform: none; } 50% { transform: translateY(-3px); } }
 /* long-running (> 10 min): an occasional stretch / yawn */
-.kb-sit.kb-long .kb-m { animation: kb-yawn calc(var(--d) * 7) var(--dl) infinite ease-in-out; }
+.kb-sit.kb-long .kb-bd > .kb-m { animation: kb-yawn calc(var(--d) * 7) var(--dl) infinite ease-in-out; }
 @keyframes kb-yawn { 0%, 88%, 100% { transform: none; } 92% { transform: scale(.95, 1.08); } 95.5% { transform: scale(1.03, .96); } }
+/* sidebar: idle breathing on the <svg> itself (composited); the JS rig only handles springs and blinks */
+.kb-agent:not(.kb-away) .kb-seat .kb-m { transform-origin: 50% 91%; animation: kb-breathe 3.2s var(--bd, 0s) infinite ease-in-out; }
+@keyframes kb-breathe { 0%, 100% { transform: none; } 50% { transform: scale(.985, 1.026) rotate(.8deg); } }

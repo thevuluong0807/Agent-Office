@@ -183,3 +183,4 @@
 [2026-12-30] [Orches] DECISION: live.tasks thêm optional 'from' cho thẻ sub (thẻ yêu cầu gốc). Tách song song = các sub cùng from + cùng created (cùng lượt quét).
 [15:07] [Kanban] DECISION: split burst dùng `from` + created ≤4 s; sub thẻ bị ẩn tới lúc đứt; nhóm/huy hiệu tính `from` như parentKey. Chi tiết kanban.md › Vòng 1.2.
 [16:00] [Kanban] DECISION: mascot ngồi trên thẻ doing đầu tiên của nó (kb_mid: subagent có mascot phụ riêng); hàng đợi trip theo mascot; ngưỡng snap 16. Chi tiết kanban.md › Vòng 1.3.
+[2026-12-30] [Orches] DECISION: vòng 1.6 — status thêm 'review' (doing ⇄ review), thẻ check (checklist TodoWrite), trường moved. Kanban agent: cột thứ 4 + tương tác phụ + tua lịch sử.
