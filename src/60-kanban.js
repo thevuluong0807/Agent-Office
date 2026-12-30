@@ -1,9 +1,10 @@
-// Chủ sở hữu: Kanban-Agent. Chế độ xem Kanban (dev/KANBAN.md): dock mascot + 3 cột To-do / In-progress / Done.
+// Chủ sở hữu: Kanban-Agent. Chế độ xem Kanban (dev/KANBAN.md), vòng 1.1: sidebar agent + thanh KPI + 3 cột To-do / In-progress / Done.
 // Chỉ ĐỌC office.live (tasks, agents). Chỉ ghi config.ui.view và config.ui.kanbanFilter (ft_markDirty, bỏ qua khi readOnly).
 // Hợp đồng cung cấp: kb_init() (90-boot gọi một lần), kb_active() (draw() bỏ 3D khi true). Mọi tên top-level: tiền tố kb_.
-// Chuyển động: một vòng rAF (kb_loop), lò xo tắt dần trên transform/opacity; chuyến nhảy của mascot là generator (kb_trip).
+// Chuyển động: một vòng rAF (kb_loop), lò xo tắt dần trên transform/opacity; chuyến của mascot là generator (kb_trip),
+// mỗi chặng chọn một phong cách (calm / rush / chill / brake / slide) theo tính cách agent + PRNG gieo theo chuyến.
 
-const kb_dbg = { speed: 1 } // tests: 0 = freeze, 0.3 = slow motion
+const kb_dbg = { speed: 1, style: null } // tests: speed 0 = freeze; style = force one motion style
 let kb_view = 'office', kb_viewTouched = false
 let kb_filter = null, kb_filterTouched = false // null = every CLI, else Set of root agent ids
 let kb_seen, kb_ready = false // office object last synced (onDocument replaces it per text) / first data rendered
@@ -19,7 +20,10 @@ const kb_slots = new Map() // root agent → { slot, rig }
 const kb_open = new Set() // expanded cards
 const kb_flips = new Set(), kb_clones = new Set(), kb_flyers = new Set()
 const kb_names = new Map(), kb_looks = new Map()
-let kb_doneLimit = 40, kb_byId = new Map(), kb_R = { left: 0, top: 0 }, kb_t0 = 0, kb_tick = 0, kb_diffSoon = false
+const kb_hide = new Set() // sub cards waiting for their split burst (not drawn yet)
+const kb_splitNew = [] // new sub-task ids (sub + from) since the last diff
+let kb_splitInfo = new Map() // request key → { n, d } sub cards split from it / done
+let kb_doneLimit = 40, kb_byId = new Map(), kb_R = { left: 0, top: 0 }, kb_t0 = 0, kb_tick = 0, kb_diffSoon = false, kb_uid = 0
 const kb_COLS = ['todo', 'doing', 'done']
 const kb_rm = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 const kb_q$ = (s, el = document) => el.querySelector(s)
@@ -32,106 +36,111 @@ function kb_active() { return kb_view === 'kanban' }
 // ---------- icons (24×24 stroke) ----------
 const kb_I = {
   board: '<rect x="3" y="4" width="5" height="16" rx="1.6"/><rect x="9.5" y="4" width="5" height="11" rx="1.6"/><rect x="16" y="4" width="5" height="7" rx="1.6"/>',
+  bot: '<rect x="4.5" y="8" width="15" height="11.5" rx="4"/><path d="M12 4.6V8M9.4 13.4v.2M14.6 13.4v.2M2.5 12.5v3M21.5 12.5v3"/><circle cx="12" cy="3.8" r="1.1"/>',
   ui: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M9 9v11"/>',
   code: '<path d="M8.5 7L4 12l4.5 5M15.5 7L20 12l-4.5 5M13.5 5l-3 14"/>',
   fix: '<path d="M9 7.5a3 3 0 0 1 6 0"/><rect x="7" y="7.5" width="10" height="11.5" rx="5"/><path d="M12 11.5v7.5M3.5 13H7M17 13h3.5M5 8l2.5 2M19 8l-2.5 2M5 19.5l2.5-2M19 19.5l-2.5-2"/>',
   docs: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
   test: '<path d="M9.5 3h5M10 3v6L4.8 18.2A2 2 0 0 0 6.5 21h11a2 2 0 0 0 1.7-2.8L14 9V3"/><path d="M7.5 15h9"/>',
   research: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8"/>',
-  ops: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12L4 7.5M12 12v9"/>',
+  ops: '<path d="M12 3c3.6 2 5.2 5.6 5.2 9.2L14.8 15H9.2l-2.4-2.8C6.8 8.6 8.4 5 12 3z"/><circle cx="12" cy="9.6" r="1.8"/><path d="M9.4 15.4l-2.2 4.2 3.2-1.4M14.6 15.4l2.2 4.2-3.2-1.4"/>',
   chat: '<path d="M4 5.5h16v10.5H10.5L6 19.5V16H4z"/>',
-  high: '<path d="M6 13.5l6-6 6 6M6 19l6-6 6 6"/>',
-  normal: '<path d="M5 9.5h14M5 14.5h14"/>',
-  low: '<path d="M6 9.5l6 6 6-6"/>',
+  bolt: '<path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
-  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   check: '<path d="M4.5 12.5l5 5 10-11"/>',
+  checkc: '<circle cx="12" cy="12" r="9"/><path d="M8 12.4l2.7 2.7L16.2 9.4"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
-  chev: '<path d="M6 9.5l6 6 6-6"/>',
 }
 const kb_ico = (k, s = 14, cls = '') => `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${kb_I[k] ?? ''}</svg>`
-const kb_KIND = { ui: ['Giao diện', '#b07cf2'], code: ['Code', '#5aa2ff'], fix: ['Sửa lỗi', '#ff6b6b'], docs: ['Tài liệu', '#38c3d3'],
-  test: ['Kiểm thử', '#78cf55'], research: ['Tìm hiểu', '#efbd45'], ops: ['Vận hành', '#e3975a'], chat: ['Trao đổi', '#f07ab8'] }
-const kb_PRIO = { high: 'Ưu tiên cao', normal: 'Ưu tiên thường', low: 'Ưu tiên thấp' }
+// kind → [label, colour, verb used in the "doing now" mix]
+const kb_KIND = { ui: ['Giao diện', '#b07cf2', 'làm giao diện'], code: ['Code', '#5aa2ff', 'viết code'], fix: ['Sửa lỗi', '#ff6b6b', 'sửa lỗi'],
+  docs: ['Tài liệu', '#38c3d3', 'viết tài liệu'], test: ['Kiểm thử', '#78cf55', 'kiểm thử'], research: ['Phân tích', '#efbd45', 'phân tích'],
+  ops: ['Vận hành', '#e3975a', 'vận hành'], chat: ['Trao đổi', '#f07ab8', 'trao đổi'] }
+const kb_PRIO = { high: ['Ưu tiên cao', 3], normal: ['Ưu tiên thường', 2], low: ['Ưu tiên thấp', 1] }
 const kb_STATE = { working: ['Đang làm', 'work'], blocked: ['Cần duyệt', 'block'], waiting: ['Chờ bạn', 'wait'], meeting: ['Đang họp', 'work'], done: ['Rảnh', 'idle'], gone: ['Đã đóng', 'gone'] }
+const kb_statusIco = (st, cancel) => st === 'done'
+  ? `<svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="${cancel ? '#8b8898' : 'var(--kb-done)'}"/>${cancel ? '<path d="M5.5 5.5l5 5M10.5 5.5l-5 5" stroke="#fff" stroke-width="1.7" stroke-linecap="round"/>' : '<path d="M4.8 8.2l2.2 2.2 4.2-4.6" fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>'}</svg>`
+  : st === 'doing' ? '<svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="var(--kb-doing)" stroke-width="1.6"/><path d="M8 3.6A4.4 4.4 0 0 1 8 12.4z" fill="var(--kb-doing)"/></svg>'
+    : '<svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".55"/></svg>'
+const kb_prioIco = (p) => { const n = kb_PRIO[p]?.[1] ?? 2; return `<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">${[0, 1, 2].map((i) => `<rect x="${1 + i * 4.4}" y="${9 - i * 3.2}" width="3" height="${4 + i * 3.2}" rx="1" fill="currentColor" opacity="${i < n ? 1 : 0.25}"/>`).join('')}</svg>` }
 
-// ---------- mascot identity: deterministic from the id hash (original designs, inline SVG) ----------
-function kb_roundPoly(pts, f) { // rounded closed polygon: every vertex becomes a quadratic curve, f[i] = how far the rounding reaches
-  const n = pts.length, P = (i) => pts[(i + n) % n], L = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]
-  let d = ''
-  for (let i = 0; i < n; i++) {
-    const a = L(P(i), P(i - 1), f[i % f.length]), b = L(P(i), P(i + 1), f[i % f.length])
-    d += (i ? 'L' : 'M') + a.map((v) => v.toFixed(1)).join(' ') + 'Q' + P(i).map((v) => v.toFixed(1)).join(' ') + ' ' + b.map((v) => v.toFixed(1)).join(' ')
-  }
-  return d + 'Z'
-}
-const kb_SHAPES = {
-  bean: { d: 'M0 -40C12 -40 19 -30 19 -17C19 -5 12 0 0 0C-12 0 -19 -5 -19 -17C-19 -30 -12 -40 0 -40Z', top: -39, ey: -21, w: 19 },
-  mochi: { d: 'M-21 -4C-22 -20 -12 -33 0 -33C12 -33 22 -20 21 -4C20.6 -0.5 15 0 0 0C-15 0 -20.6 -0.5 -21 -4Z', top: -32, ey: -16, w: 21 },
-  tofu: { d: 'M-11 -36H11Q20 -36 20 -27V-8Q20 0 12 0H-12Q-20 0 -20 -8V-27Q-20 -36 -11 -36Z', top: -35.5, ey: -19, w: 20 },
-  drop: { d: 'M0 -46C5 -37 19 -27 19 -14C19 -4.5 11 0 0 0C-11 0 -19 -4.5 -19 -14C-19 -27 -5 -37 0 -46Z', top: -34, ey: -15, w: 19 },
-  cloud: { d: 'M-13 0C-21 0 -25 -8 -20.5 -14C-23.5 -22 -15.5 -29.5 -8 -26.5C-6 -35.5 7 -37.5 11 -29.5C18 -31.5 25 -24 20.5 -16C25.5 -11 22 0 13 0Z', top: -33, ey: -14, w: 21 },
-  star: { d: kb_roundPoly(Array.from({ length: 10 }, (_, i) => { const a = (-90 + 36 * i) * Math.PI / 180, r = i % 2 ? 13 : 24; return [r * Math.cos(a), -19 + r * Math.sin(a) * 0.96] }), [0.36, 0.22]), top: -39, ey: -19, w: 20 },
+// ---------- mascot identity: deterministic from the id hash; glossy solid blobs (original designs, inline SVG) ----------
+const kb_SHAPES = { // feet at (0,0); top = head top (cap band), ey = eye line, w = half width
+  ghost: { d: 'M-20 -2L-20 -26C-20 -40 -11 -48 0 -48C11 -48 20 -40 20 -26L20 -2Q16 2.2 12 -1.4Q8 2.2 4 -1.4Q0 2.2 -4 -1.4Q-8 2.2 -12 -1.4Q-16 2.2 -20 -2Z', top: -48, ey: -27, w: 20 },
+  cat: { d: 'M-19 -4C-21.5 -18 -20 -31 -16 -37.5L-15.5 -46Q-15 -48.5 -12.8 -47L-6.5 -41.6C-2.2 -42.6 2.2 -42.6 6.5 -41.6L12.8 -47Q15 -48.5 15.5 -46L16 -37.5C20 -31 21.5 -18 19 -4C17 0.6 -17 0.6 -19 -4Z', top: -43, ey: -24, w: 20 },
+  bun: { d: 'M-19 -4C-21.5 -19 -18 -32 -11 -37.5C-14 -45 -6.5 -49.5 -3.2 -42.8C-1 -43.4 1 -43.4 3.2 -42.8C6.5 -49.5 14 -45 11 -37.5C18 -32 21.5 -19 19 -4C17 0.6 -17 0.6 -19 -4Z', top: -42, ey: -23, w: 20 },
+  drop: { d: 'M0 -50C6 -40 21 -29 21 -15C21 -5 12.5 0 0 0C-12.5 0 -21 -5 -21 -15C-21 -29 -6 -40 0 -50Z', top: -37, ey: -17, w: 21 },
+  mochi: { d: 'M-23 -4.5C-24.5 -22 -13.5 -37 0 -37C13.5 -37 24.5 -22 23 -4.5C22.6 -0.6 16 0 0 0C-16 0 -22.6 -0.6 -23 -4.5Z', top: -37, ey: -18, w: 23 },
+  bean: { d: 'M0 -46C13.5 -46 21 -34 21 -19.5C21 -5.5 13.5 0 0 0C-13.5 0 -21 -5.5 -21 -19.5C-21 -34 -13.5 -46 0 -46Z', top: -46, ey: -24, w: 21 },
 }
 const kb_SHAPE_KEYS = Object.keys(kb_SHAPES)
-const kb_HATS = [['nightcap', 'ngủ gật vẫn đúng hạn'], ['beret', 'nghệ sĩ pixel'], ['headset', 'nghe ngóng mọi log'],
-  ['sprout', 'lớn cùng codebase'], ['antenna', 'bắt sóng cực nhạy'], ['bow', 'gọn gàng'], ['none', 'mê đọc tài liệu']]
-const kb_PERS = [{ t: 'Nhanh nhảu', sp: 1.22, hop: 1.15 }, { t: 'Cẩn thận', sp: 0.86, hop: 0.8 }, { t: 'Tỉ mỉ', sp: 0.92, hop: 0.9 },
-  { t: 'Lạc quan', sp: 1.06, hop: 1.25 }, { t: 'Điềm tĩnh', sp: 0.9, hop: 0.85 }, { t: 'Tò mò', sp: 1.04, hop: 1.05 },
-  { t: 'Chăm chỉ', sp: 1, hop: 1 }, { t: 'Hăng hái', sp: 1.15, hop: 1.2 }]
+const kb_ACCS = [['sunglasses', 'ngầu, ít nói'], ['glasses', 'mê đọc tài liệu'], ['cap', 'luôn sẵn sàng'], ['beanie', 'ngủ gật vẫn đúng hạn'], ['none', 'vui vẻ, hay cười']]
+const kb_EYES = ['happy', 'round', 'dot']
+const kb_PERS = [{ t: 'Nhanh nhảu', sp: 1.2, hop: 1.1 }, { t: 'Cẩn thận', sp: 0.9, hop: 0.85 }, { t: 'Tỉ mỉ', sp: 0.95, hop: 0.9 },
+  { t: 'Lạc quan', sp: 1.05, hop: 1.25 }, { t: 'Điềm tĩnh', sp: 0.92, hop: 0.9 }, { t: 'Tò mò', sp: 1.05, hop: 1.05 },
+  { t: 'Chăm chỉ', sp: 1, hop: 1 }, { t: 'Hăng hái', sp: 1.15, hop: 1.15 }]
 const kb_NAMES = ['Bông', 'Mochi', 'Bơ', 'Sương', 'Mít', 'Kẹo', 'Tofu', 'Pip', 'Nimbus', 'Miso', 'Gạo', 'Mây', 'Đậu', 'Pudding',
   'Bánh Bao', 'Kiwi', 'Momo', 'Lulu', 'Bắp', 'Coco', 'Nấm', 'Tép', 'Boba', 'Su Su', 'Mầm', 'Quýt', 'Bi', 'Noo']
-const kb_COLORS = ['#ffb3a7', '#9fc8ff', '#c3b5ff', '#a8ecc0', '#ffd59e', '#94e2ef', '#ffc2e2', '#f3e28a', '#b5dccb', '#e3c1f5', '#ffcaa0', '#b9c7ff']
+const kb_COLORS = ['#5fd3a8', '#ff8fb1', '#8fb8ff', '#ffb85c', '#b79cff', '#ffd166', '#6ed6e8', '#ff7a6b', '#9be37a', '#e9e4ff', '#d2a57c', '#7f8cff']
+const kb_ACC_COL = ['#2f3446', '#ff6b6b', '#4a7cff', '#f5a04a', '#7a5cff', '#2bb39a']
+function kb_mix(s) { let h = ds_hash(s); h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return (h ^ (h >>> 16)) >>> 0 } // FNV + murmur fmix32
 function kb_look(id) {
   let L = kb_looks.get(id)
   if (L) return L
-  // FNV of near-identical ids ('t1:l1', 't2:l2') shares low bits: finalise (murmur3 fmix32) and use one hash per trait
-  const mix = (s) => { let h = ds_hash(s); h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b); h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35); return (h ^ (h >>> 16)) >>> 0 }
-  const h = mix('hat·' + id), h2 = mix('kb·' + id), hs = mix('shape·' + id), hat = kb_HATS[h % kb_HATS.length]
+  const h = kb_mix('acc·' + id), h2 = kb_mix('kb·' + id), hs = kb_mix('shape·' + id), acc = kb_ACCS[h % kb_ACCS.length]
   let n = (h2 >>> 9) % kb_NAMES.length
   const used = new Set(kb_names.values())
   for (let i = 0; i < kb_NAMES.length && used.has(kb_NAMES[n]); i++) n = (n + 1) % kb_NAMES.length
   kb_names.set(id, kb_NAMES[n])
-  L = { shape: kb_SHAPE_KEYS[hs % kb_SHAPE_KEYS.length], hat: hat[0], glasses: hat[0] === 'none' || ((h >>> 8) & 3) === 0,
-    color: kb_COLORS[h2 % kb_COLORS.length], pers: kb_PERS[(h2 >>> 5) % kb_PERS.length], name: kb_NAMES[n], flavor: hat[1] }
+  L = { shape: kb_SHAPE_KEYS[hs % kb_SHAPE_KEYS.length], acc: acc[0], flavor: acc[1], eyes: kb_EYES[(hs >>> 7) % kb_EYES.length],
+    color: kb_COLORS[h2 % kb_COLORS.length], accCol: kb_ACC_COL[(h >>> 6) % kb_ACC_COL.length], pers: kb_PERS[(h2 >>> 5) % kb_PERS.length], name: kb_NAMES[n] }
   kb_looks.set(id, L)
   return L
 }
-const kb_INK = '#2d2838'
-function kb_hat(k, S, c) {
-  const rel = S.ey - S.top // eye line below the hat anchor
-  switch (k) {
-    case 'nightcap': return { a: `<path d="M-13 1Q-12 -15 3 -18.5Q15 -20 22 -9Q14 -11.5 12.5 1Z" fill="#6c78f0" stroke="#4d58c8" stroke-width="1.2"/><path d="M-3 -12.5l2 3M5 -16l1.6 3.2M13 -15l.6 3.4" stroke="#fff" stroke-opacity=".5" stroke-width="1.6" stroke-linecap="round"/><rect x="-14.5" y="-2" width="29" height="5.5" rx="2.75" fill="#f6f3ff"/>`, p: [21.5, -9], b: '<circle r="3.8" fill="#fff" stroke="#d9d4f2" stroke-width="1"/>', k: 1 }
-    case 'beret': return { a: '<ellipse cx="2" cy="-3.2" rx="15.5" ry="5.4" fill="#e0525b" transform="rotate(-9)"/><ellipse cx="0" cy="-1" rx="12" ry="2.4" fill="#b83a44"/>', p: [1.5, -8], b: '<path d="M0 0l.8 -4" stroke="#e0525b" stroke-width="2.6" stroke-linecap="round"/>', k: 0.8 }
-    case 'headset': return { a: `<path d="M${-S.w + 1} ${rel - 1}C${-S.w + 1} -8 ${S.w - 1} -8 ${S.w - 1} ${rel - 1}" fill="none" stroke="#3e4454" stroke-width="2.8" stroke-linecap="round"/><rect x="${-S.w - 3}" y="${rel - 5}" width="6" height="10" rx="3" fill="#3e4454"/><rect x="${S.w - 3}" y="${rel - 5}" width="6" height="10" rx="3" fill="#3e4454"/><path d="M${-S.w} ${rel + 4}Q${-S.w + 2} ${rel + 11} -6 ${rel + 11}" fill="none" stroke="#3e4454" stroke-width="1.6" stroke-linecap="round"/>`, p: [-6, rel + 11], b: '<circle r="1.9" fill="#ff8a5c"/>', k: 0.25 }
-    case 'sprout': return { a: '<path d="M0 0Q-1.2 -5 0 -9" fill="none" stroke="#4fa84f" stroke-width="1.9" stroke-linecap="round"/>', p: [0, -9], b: '<path d="M0 0Q-7 -5.5 -10 0.5Q-4.5 2.5 0 0Z" fill="#78cf6a"/><path d="M0 0Q6 -8 10 -3.5Q5.5 1.5 0 0Z" fill="#5fbf5c"/>', k: 1 }
-    case 'antenna': return { a: `<path d="M0 0L0 -9" stroke="${shade(c, 0.6)}" stroke-width="1.8" stroke-linecap="round"/>`, p: [0, -9], b: '<circle cy="-2.4" r="3.3" fill="#ffc94d"/><circle cx="-1" cy="-3.4" r="1" fill="#fff" opacity=".8"/>', k: 1.2 }
-    case 'bow': return { a: '<g transform="translate(9 1) rotate(16)"><path d="M0 0L-7.5 -5Q-9.5 0 -7.5 5Z" fill="#ff7eb6"/><path d="M0 0L7.5 -5Q9.5 0 7.5 5Z" fill="#ff7eb6"/><circle r="2.4" fill="#e85d9b"/></g>', p: [9, 1], b: '', k: 0.6 }
-    default: return { a: '', p: [0, 0], b: '', k: 0 }
-  }
+const kb_INK = '#262233'
+// props held against the body (always overlapping it: one solid silhouette). Grip at the origin of .kb-pa.
+const kb_PROPS = {
+  laptop: (S) => `<g transform="translate(0 0)"><g class="kb-pa"><path d="M-15 -1.5h30l-2.6 -15h-24.8z" fill="#3d4456"/><path d="M-13.4 -3h26.8l-2 -12h-22.8z" fill="#55607a"/><circle cx="0" cy="-9" r="1.9" fill="#ffd27a"/><rect x="-18" y="-2.6" width="36" height="3.6" rx="1.8" fill="#77809a"/></g></g>`,
+  wrench: (S) => `<g transform="translate(${S.w - 6} -9)"><g class="kb-pa"><path d="M0 0L-11 -11" stroke="#8d97ab" stroke-width="4.2" stroke-linecap="round"/><path d="M-11 -11m-4.6 -1.4a5 5 0 1 0 7.2 -2.8l-2.6 3.4-2.6-.8z" fill="#aab3c6" stroke="#6e778b" stroke-width="1"/><circle r="2.6" fill="#ff8a5c"/></g></g>`,
+  magnifier: (S) => `<g transform="translate(${S.w - 5} -7)"><g class="kb-pa"><path d="M0 0L-6 -7" stroke="#5a4636" stroke-width="3.6" stroke-linecap="round"/><circle cx="-10.5" cy="-12.5" r="7" fill="#dff3ff" fill-opacity=".45" stroke="#39404f" stroke-width="2.6"/><path d="M-14 -15a4.4 4.4 0 0 1 4 -2" stroke="#fff" stroke-width="1.6" stroke-linecap="round" fill="none"/></g></g>`,
+  flask: (S) => `<g transform="translate(${S.w - 7} -4)"><g class="kb-pa"><path d="M-3 -18h6M-2.2 -18v6.5L-8 -1.6Q-9 1 -6 1h12q3 0 2 -2.6L2.2 -11.5V-18" fill="#eaf6ff" fill-opacity=".85" stroke="#4b5568" stroke-width="1.4" stroke-linejoin="round"/><path d="M-6.4 -4.6h12.8L7.6 -1q.4 1 -1 1H-6.6q-1.4 0 -1 -1z" fill="#7be08a"/><circle cx="-1.5" cy="-7.5" r="1.2" fill="#7be08a"/></g></g>`,
+  paper: (S) => `<g transform="translate(0 -2)"><g class="kb-pa"><g transform="rotate(-7)"><rect x="-12" y="-17" width="22" height="17" rx="2" fill="#fbfaf6" stroke="#cfcab9" stroke-width="1"/><path d="M-8 -12h14M-8 -8h11M-8 -4h8" stroke="#9aa2b5" stroke-width="1.4" stroke-linecap="round"/></g><path d="M12 -4L5 -13" stroke="#f2b33d" stroke-width="3" stroke-linecap="round"/><path d="M5 -13l-1.2 -1.8" stroke="#3a3a3a" stroke-width="2" stroke-linecap="round"/></g></g>`,
+  box: (S) => `<g transform="translate(0 -1)"><g class="kb-pa"><rect x="-13" y="-15" width="26" height="15" rx="2.2" fill="#d9a066" stroke="#a8743f" stroke-width="1.1"/><path d="M-13 -10h26" stroke="#a8743f" stroke-width="1"/><rect x="-3" y="-15" width="6" height="7" fill="#f3d9a8"/></g></g>`,
+  brush: (S) => `<g transform="translate(${S.w - 6} -8)"><g class="kb-pa"><path d="M0 0L-9 -12" stroke="#6b4b3a" stroke-width="3.2" stroke-linecap="round"/><path d="M-9 -12l-2.4 -3.4" stroke="#c7ccd8" stroke-width="3.6" stroke-linecap="round"/><path d="M-11.4 -15.4q-2.8 -4.6 -0.4 -7q2.6 3 0.4 7z" fill="#ff7eb6"/></g></g>`,
 }
-/** Mascot SVG: layered parts (shadow, rig > arms, body, face(eyes/mouth), accessory > secondary piece, laptop, cog). Feet at (0,0). */
+/** Mascot SVG: shadow + rig > [glossy body, clipped cap, highlight, face, prop]. Feet at (0,0). */
 function kb_svg(L, px, cls = '') {
-  const S = kb_SHAPES[L.shape], c = L.color, line = shade(c, 0.74), ey = S.ey, H = kb_hat(L.hat, S, c)
-  const arm = (s) => `<g class="kb-arm${s < 0 ? 'l' : 'r'}"><path d="M${s * (S.w - 2.5)} ${ey + 7}L${s * (S.w + 2.5)} ${ey + 12.5}" stroke="${line}" stroke-width="6.6" stroke-linecap="round"/><path d="M${s * (S.w - 2.5)} ${ey + 7}L${s * (S.w + 2.5)} ${ey + 12.5}" stroke="${c}" stroke-width="4.2" stroke-linecap="round"/></g>`
-  const glasses = L.glasses ? `<g fill="none" stroke="${kb_INK}" stroke-width="1.5"><circle cx="-6.5" cy="${ey}" r="5"/><circle cx="6.5" cy="${ey}" r="5"/><path d="M-1.6 ${ey - .6}Q0 ${ey - 2} 1.6 ${ey - .6}"/></g><path d="M-9 ${ey - 3}l2 -1" stroke="#fff" stroke-opacity=".7" stroke-width="1.2" stroke-linecap="round"/>` : ''
+  const S = kb_SHAPES[L.shape], c = L.color, u = ++kb_uid, ey = S.ey, ac = L.accCol
+  const lt = shade(c, 1.42), dk = shade(c, 0.58)
+  let eyes, glasses = '', cap = ''
+  if (L.eyes === 'happy') eyes = `<path d="M-10 ${ey + 1.4}Q-7 ${ey - 3.4} -4 ${ey + 1.4}M4 ${ey + 1.4}Q7 ${ey - 3.4} 10 ${ey + 1.4}" fill="none" stroke="${kb_INK}" stroke-width="2.3" stroke-linecap="round"/>`
+  else if (L.eyes === 'round') eyes = `<ellipse cx="-7" cy="${ey}" rx="3.4" ry="4.2"/><ellipse cx="7" cy="${ey}" rx="3.4" ry="4.2"/><circle cx="-5.8" cy="${ey - 1.6}" r="1.4" fill="#fff"/><circle cx="8.2" cy="${ey - 1.6}" r="1.4" fill="#fff"/>`
+  else eyes = `<ellipse cx="-6.5" cy="${ey}" rx="2.3" ry="2.9"/><ellipse cx="6.5" cy="${ey}" rx="2.3" ry="2.9"/><circle cx="-5.7" cy="${ey - 1.1}" r=".9" fill="#fff"/><circle cx="7.3" cy="${ey - 1.1}" r=".9" fill="#fff"/>`
+  if (L.acc === 'sunglasses') glasses = `<path d="M-15 ${ey - 3.6}H15" stroke="${kb_INK}" stroke-width="1.8" stroke-linecap="round"/><path d="M-14.5 ${ey - 3.6}h11.5q.6 6.8 -5.6 7.2q-6 -.2 -5.9 -7.2zM14.5 ${ey - 3.6}h-11.5q-.6 6.8 5.6 7.2q6 -.2 5.9 -7.2z" fill="#1e1b29"/><path d="M-12 ${ey - 1.8}l3 0M5 ${ey - 1.8}l3 0" stroke="#fff" stroke-opacity=".55" stroke-width="1.2" stroke-linecap="round"/>`
+  else if (L.acc === 'glasses') glasses = `<g fill="none" stroke="${kb_INK}" stroke-width="1.7"><circle cx="-7" cy="${ey}" r="5.6"/><circle cx="7" cy="${ey}" r="5.6"/><path d="M-1.6 ${ey - .8}Q0 ${ey - 2.2} 1.6 ${ey - .8}"/></g>`
+  else if (L.acc === 'cap' || L.acc === 'beanie') { // painted onto the head through the body's own clip path: can never float
+    const y0 = S.top + (L.acc === 'cap' ? 9 : 11)
+    cap = `<g clip-path="url(#kc${u})"><rect x="-30" y="${S.top - 8}" width="60" height="${y0 - S.top + 8}" fill="${ac}"/>` +
+      (L.acc === 'cap' ? `<path d="M2 ${y0}Q16 ${y0 - 1.5} 26 ${y0 + 3.5}L26 ${y0 + 1}Q14 ${y0 - 4} 2 ${y0 - 3}z" fill="${shade(ac, 0.7)}"/>` : `<rect x="-30" y="${y0 - 3.2}" width="60" height="3.2" fill="#fff" opacity=".35"/><path d="M-30 ${y0 - 8}h60" stroke="#fff" stroke-opacity=".18" stroke-width="2.4" stroke-dasharray="3 3"/>`) +
+      `</g>`
+  }
+  const blink = L.eyes === 'happy' ? '' : ' kb-blinks'
   return `<svg class="kb-m ${cls}" width="${px}" height="${(px * 66 / 64).toFixed(1)}" viewBox="-32 -60 64 66" aria-hidden="true">` +
-    `<ellipse class="kb-sh" cx="0" cy="1.2" rx="15" ry="3.2"/>` +
-    `<g class="kb-r">${arm(-1)}${arm(1)}` +
-    `<path d="${S.d}" fill="${c}" stroke="${line}" stroke-width="1.3" stroke-linejoin="round"/>` +
-    `<ellipse cx="${(-S.w * 0.45).toFixed(1)}" cy="${(S.top * 0.66).toFixed(1)}" rx="3" ry="5.4" fill="#fff" opacity=".42" transform="rotate(28 ${(-S.w * 0.45).toFixed(1)} ${(S.top * 0.66).toFixed(1)})"/>` +
-    `<g class="kb-f"><g class="kb-e" fill="${kb_INK}"><ellipse cx="-6.5" cy="${ey}" rx="2.5" ry="3.3"/><ellipse cx="6.5" cy="${ey}" rx="2.5" ry="3.3"/>` +
-    `<circle cx="-5.6" cy="${ey - 1.3}" r="1" fill="#fff"/><circle cx="7.4" cy="${ey - 1.3}" r="1" fill="#fff"/></g>` +
-    `<path class="kb-hp" d="M-9 ${ey + 1}Q-6.5 ${ey - 3.2} -4 ${ey + 1}M4 ${ey + 1}Q6.5 ${ey - 3.2} 9 ${ey + 1}" fill="none" stroke="${kb_INK}" stroke-width="1.8" stroke-linecap="round" display="none"/>` +
-    `<path class="kb-zz" d="M-9 ${ey}Q-6.5 ${ey + 2.2} -4 ${ey}M4 ${ey}Q6.5 ${ey + 2.2} 9 ${ey}" fill="none" stroke="${kb_INK}" stroke-width="1.6" stroke-linecap="round" display="none"/>` +
-    `<ellipse cx="-11.5" cy="${ey + 4.6}" rx="3.1" ry="1.9" fill="#ff7f98" opacity=".5"/><ellipse cx="11.5" cy="${ey + 4.6}" rx="3.1" ry="1.9" fill="#ff7f98" opacity=".5"/>` +
-    `<path class="kb-ms" d="M-2.7 ${ey + 4.4}Q0 ${ey + 6.9} 2.7 ${ey + 4.4}" fill="none" stroke="${kb_INK}" stroke-width="1.6" stroke-linecap="round"/>` +
-    `<ellipse class="kb-mo" cx="0" cy="${ey + 5.6}" rx="1.8" ry="2.2" fill="${kb_INK}" display="none"/>${glasses}</g>` +
-    `<g transform="translate(0 ${S.top})"><g class="kb-a">${H.a}<g transform="translate(${H.p[0]} ${H.p[1]})"><g class="kb-a2">${H.b}</g></g></g></g>` +
-    `<g class="kb-lap" display="none"><path d="M-13 -1.5h26l-2.2 -13.5h-21.6z" fill="#454c5e"/><path d="M-11.5 -2.8h23l-1.8 -10.8h-19.4z" fill="#5a6378"/><circle cx="0" cy="-8.4" r="1.7" fill="#ffd27a"/><rect x="-16" y="-2.4" width="32" height="3.2" rx="1.6" fill="#6f7891"/></g>` +
-    `<g transform="translate(${S.w - 1} ${S.top - 7})"><g class="kb-cog" display="none"><path d="M0 -5.2l1.3 1.6 2-.6.3 2 1.9.9-.9 1.8.9 1.8-1.9.9-.3 2-2-.6L0 5.2l-1.3-1.6-2 .6-.3-2-1.9-.9.9-1.8-.9-1.8 1.9-.9.3-2 2 .6z" fill="#ffd27a" stroke="#c98a2b" stroke-width=".8"/><circle r="1.6" fill="#c98a2b"/></g></g>` +
-    `</g></svg>`
+    `<defs><radialGradient id="kg${u}" cx="34%" cy="26%" r="82%"><stop offset="0" stop-color="${lt}"/><stop offset=".5" stop-color="${c}"/><stop offset="1" stop-color="${dk}"/></radialGradient>` +
+    `<clipPath id="kc${u}"><path d="${S.d}"/></clipPath></defs>` +
+    `<ellipse class="kb-sh" cx="0" cy="0.6" rx="${S.w - 2}" ry="3.4"/>` +
+    `<g class="kb-r"><path d="${S.d}" fill="url(#kg${u})"/>${cap}` +
+    `<g clip-path="url(#kc${u})"><ellipse cx="4" cy="6" rx="${S.w + 6}" ry="9" fill="${dk}" opacity=".35"/></g>` + // bottom occlusion
+    `<ellipse cx="${(-S.w * 0.42).toFixed(1)}" cy="${(S.top * 0.7).toFixed(1)}" rx="5.2" ry="7.4" fill="#fff" opacity=".28" transform="rotate(30 ${(-S.w * 0.42).toFixed(1)} ${(S.top * 0.7).toFixed(1)})"/>` +
+    `<ellipse cx="${(-S.w * 0.5).toFixed(1)}" cy="${(S.top * 0.74).toFixed(1)}" rx="1.8" ry="2.8" fill="#fff" opacity=".85" transform="rotate(30 ${(-S.w * 0.5).toFixed(1)} ${(S.top * 0.74).toFixed(1)})"/>` +
+    `<g class="kb-f"><g class="kb-e${blink}" fill="${kb_INK}">${eyes}</g>` +
+    `<path class="kb-hp" d="M-10 ${ey + 1.4}Q-7 ${ey - 3.4} -4 ${ey + 1.4}M4 ${ey + 1.4}Q7 ${ey - 3.4} 10 ${ey + 1.4}" fill="none" stroke="${kb_INK}" stroke-width="2.3" stroke-linecap="round" display="none"/>` +
+    `<path class="kb-zz" d="M-10 ${ey}Q-7 ${ey + 2.4} -4 ${ey}M4 ${ey}Q7 ${ey + 2.4} 10 ${ey}" fill="none" stroke="${kb_INK}" stroke-width="2" stroke-linecap="round" display="none"/>` +
+    `<ellipse cx="-12.5" cy="${ey + 5.2}" rx="3.4" ry="2" fill="#ff5f87" opacity=".38"/><ellipse cx="12.5" cy="${ey + 5.2}" rx="3.4" ry="2" fill="#ff5f87" opacity=".38"/>` +
+    `<path class="kb-ms" d="M-2.6 ${ey + 5.4}Q0 ${ey + 7.8} 2.6 ${ey + 5.4}" fill="none" stroke="${kb_INK}" stroke-width="1.8" stroke-linecap="round"/>` +
+    `<ellipse class="kb-mo" cx="0" cy="${ey + 6.6}" rx="2" ry="2.5" fill="${kb_INK}" display="none"/>${glasses}</g>` +
+    `<g class="kb-prop"></g></g></svg>`
 }
 
 // ---------- springs + rig ----------
@@ -143,70 +152,66 @@ function kb_step(s, k, c, dt) { // semi-implicit Euler in ≤ 4 ms substeps: sta
   for (let i = 0; i < n; i++) { s.v += (k * (s.t - s.x) - c * s.v) * h; s.x += s.v * h }
 }
 function kb_rig(svg, L) {
-  const q = (c) => svg.querySelector(c), S = kb_SHAPES[L.shape]
-  return { svg, L, S, accK: kb_hat(L.hat, S, L.color).k, body: q('.kb-r'), face: q('.kb-f'), eyes: q('.kb-e'), hp: q('.kb-hp'), zz: q('.kb-zz'),
-    ms: q('.kb-ms'), mo: q('.kb-mo'), acc: q('.kb-a'), acc2: q('.kb-a2'), al: q('.kb-arml'), ar: q('.kb-armr'), lap: q('.kb-lap'), cog: q('.kb-cog'), sh: q('.kb-sh'),
-    sq: kb_sp(), tilt: kb_sp(), ay: kb_sp(), aR: kb_sp(), a2: kb_sp(), lx: kb_sp(), armL: kb_sp(), armR: kb_sp(), air: kb_sp(),
-    ph: Math.random() * 6.28, blinkIn: 0.6 + Math.random() * 3, blink: 0, t: 0, inAir: false, vx: 0, vy: 0, crouch: 0,
-    pose: 'idle', mood: null, state: 'done', away: false, last: '' }
+  const q = (c) => svg.querySelector(c)
+  return { svg, L, S: kb_SHAPES[L.shape], body: q('.kb-r'), face: q('.kb-f'), eyes: q('.kb-e'), hp: q('.kb-hp'), zz: q('.kb-zz'),
+    ms: q('.kb-ms'), mo: q('.kb-mo'), prop: q('.kb-prop'), sh: q('.kb-sh'), blinks: L.eyes !== 'happy',
+    sq: kb_sp(), tilt: kb_sp(), lean: kb_sp(), wob: kb_sp(), lx: kb_sp(), pa: kb_sp(), air: kb_sp(),
+    ph: Math.random() * 6.28, blinkIn: 0.6 + Math.random() * 3, blink: 0, t: 0, inAir: false, vx: 0, vy: 0, crouch: 0, leanT: 0, spin: 0,
+    mood: null, state: 'done', work: null, workOn: null, away: false, last: '' }
 }
-const kb_SPR = ['sq', 'tilt', 'ay', 'aR', 'a2', 'lx', 'armL', 'armR', 'air', 'blinkIn', 'ph', 't']
+const kb_SPR = ['sq', 'tilt', 'lean', 'wob', 'lx', 'air', 'blinkIn', 'ph', 't']
 function kb_copyRig(a, b) { for (const k of kb_SPR) b[k] = typeof a[k] === 'object' ? { ...a[k] } : a[k] }
-const kb_ARMS = { idle: [0, 0], grab: [34, -34], carry: [40, -40], yay: [-128, 128], wave: [0, 135] }
+// working prop motion: [prop key, rotation(T) in deg, body bob amplitude]
+const kb_WORK = {
+  code: ['laptop', () => 0, 0.018], chat: ['laptop', () => 0, 0.018], ops: ['box', (T) => Math.sin(T * 5) * 3, 0.03],
+  fix: ['wrench', (T) => -Math.abs(Math.sin(T * 7)) * 34, 0.012], research: ['magnifier', (T) => Math.sin(T * 2.2) * 16, 0.006],
+  test: ['flask', (T) => Math.sin(T * 17) * 11, 0.01], docs: ['paper', (T) => Math.sin(T * 13) * 2.5, 0.01], ui: ['brush', (T) => Math.sin(T * 6) * 22, 0.012],
+}
 function kb_rigTick(r, dt) {
   r.t += dt
-  const T = r.t, rm = kb_rm(), work = r.state === 'working' && !r.away && r.pose === 'idle', gone = r.state === 'gone'
-  // targets
+  const T = r.t, rm = kb_rm(), gone = r.state === 'gone', W = r.state === 'working' && !r.away ? kb_WORK[r.work] ?? kb_WORK.code : null
+  if ((W?.[0] ?? null) !== r.workOn) { r.workOn = W?.[0] ?? null; r.prop.innerHTML = W ? kb_PROPS[W[0]](r.S) : ''; r.pa_ = r.prop.querySelector('.kb-pa'); r.last = '' }
   r.air.t = r.inAir ? 1 : 0
-  r.sq.t = r.inAir ? Math.min(0.15, Math.abs(r.vy) / 2400) : r.crouch
-  r.tilt.t = r.inAir ? kb_clamp(r.vx * 0.014, -13, 13) : 0
-  r.ay.t = r.inAir ? kb_clamp(-r.vy * 0.0055, -5, 5) : 0
-  r.aR.t = kb_clamp(r.tilt.x * 0.5 - r.vx * 0.011, -18, 18) * r.accK
-  r.a2.t = r.aR.x * 1.7
-  r.lx.t = kb_clamp(r.vx * 0.004, -2.4, 2.4)
-  const arms = kb_ARMS[r.pose] ?? kb_ARMS.idle
-  r.armL.t = arms[0]; r.armR.t = arms[1]
-  if (work) { r.armL.t = 46 + Math.sin(T * 19) * 9; r.armR.t = -46 + Math.sin(T * 19 + 2.2) * 9 }
-  kb_step(r.sq, 430, 12, dt); kb_step(r.tilt, 170, 15, dt); kb_step(r.ay, 260, 8, dt); kb_step(r.aR, 190, 8, dt)
-  kb_step(r.a2, 110, 5, dt); kb_step(r.lx, 200, 22, dt); kb_step(r.armL, 320, 19, dt); kb_step(r.armR, 320, 19, dt); kb_step(r.air, 120, 22, dt)
-  // idle life: breathing, sway (off for reduced motion and in the air), typing bob
-  const live = !rm && !r.inAir, breath = live ? Math.sin(T * (gone ? 1.3 : 2.3) + r.ph) * 0.022 : 0
-  const sway = live && !work ? Math.sin(T * 1.05 + r.ph) * 1.6 : 0, bob = work && !rm ? Math.abs(Math.sin(T * 9.5)) * 0.018 : 0
-  const sy = 1 + r.sq.x + breath - bob, sx = 1 - r.sq.x * 0.55 - breath * 0.5 + bob * 0.5
-  // blink (double blink now and then); closed eyes when asleep (gone)
+  r.sq.t = r.inAir ? Math.min(0.16, Math.abs(r.vy) / 2200) : r.crouch
+  r.tilt.t = r.inAir ? kb_clamp(r.vx * 0.012, -12, 12) : 0
+  r.lean.t = r.leanT
+  r.wob.t = kb_clamp(-r.vx * 0.012, -10, 10) // jelly follow-through: the top trails the feet
+  r.lx.t = kb_clamp(r.vx * 0.004, -2.4, 2.4) + (r.workOn === 'magnifier' ? Math.sin(T * 2.2) * 1.6 : 0)
+  kb_step(r.sq, 440, 12, dt); kb_step(r.tilt, 170, 15, dt); kb_step(r.lean, 210, 17, dt); kb_step(r.wob, 150, 6.5, dt)
+  kb_step(r.lx, 200, 22, dt); kb_step(r.air, 140, 24, dt)
+  const live = !rm && !r.inAir, breath = live ? Math.sin(T * (gone ? 1.3 : 2.3) + r.ph) * 0.024 : 0
+  const sway = live && !W ? Math.sin(T * 1.05 + r.ph) * 1.4 : 0, bob = W && !rm ? Math.abs(Math.sin(T * 9.5)) * W[2] : 0
+  const sy = 1 + r.sq.x + breath - bob, sx = 1 - r.sq.x * 0.6 - breath * 0.55 + bob * 0.5
   r.blinkIn -= dt
-  if (r.blinkIn <= 0) { r.blink = 0.13; r.blinkIn = Math.random() < 0.18 ? 0.22 : 2.2 + Math.random() * 3.6 }
+  if (r.blinkIn <= 0) { r.blink = 0.12; r.blinkIn = Math.random() < 0.18 ? 0.22 : 2.2 + Math.random() * 3.6 }
   r.blink = Math.max(0, r.blink - dt)
-  const eyeS = r.blink > 0 ? 0.12 : 1, ey = r.S.ey
+  const eyeS = r.blink > 0 && r.blinks ? 0.12 : 1, ey = r.S.ey
   const mood = gone ? 'sleep' : r.mood, o = r.inAir && r.air.x > 0.5 && mood !== 'happy'
-  const f2 = (v) => v.toFixed(2)
-  const key = [f2(r.tilt.x + sway), f2(sx), f2(sy), f2(r.ay.x), f2(r.aR.x + sway * 0.7), f2(r.a2.x + sway * 1.4), f2(r.lx.x), f2(r.armL.x), f2(r.armR.x), eyeS, mood, o, work, f2(r.air.x)].join()
-  if (key === r.last && !work) return
+  const f2 = (v) => v.toFixed(2), rot = r.tilt.x + sway + r.lean.x
+  const key = [f2(rot), f2(r.spin), f2(r.wob.x), f2(sx), f2(sy), f2(r.lx.x), eyeS, mood, o, f2(r.air.x)].join()
+  if (W && r.pa_) r.pa_.setAttribute('transform', `rotate(${f2(rm ? 0 : W[1](T))})`)
+  if (key === r.last && !W) return
   r.last = key
-  r.body.setAttribute('transform', `rotate(${f2(r.tilt.x + sway)}) scale(${f2(sx)} ${f2(sy)})`)
-  r.acc.setAttribute('transform', `translate(0 ${f2(r.ay.x)}) rotate(${f2(r.aR.x + sway * 0.7)})`)
-  r.acc2.setAttribute('transform', `rotate(${f2(r.a2.x + sway * 1.4)})`)
+  r.body.setAttribute('transform', `rotate(${f2(rot)}) rotate(${f2(r.spin)} 0 -22) skewX(${f2(r.wob.x)}) scale(${f2(sx)} ${f2(sy)})`)
   r.face.setAttribute('transform', `translate(${f2(r.lx.x)} 0)`)
   r.eyes.setAttribute('transform', `translate(0 ${ey}) scale(1 ${eyeS}) translate(0 ${-ey})`)
-  const sh = r.S.w - 2.5, shy = ey + 7
-  r.al.setAttribute('transform', `rotate(${f2(r.armL.x)} ${-sh} ${shy})`)
-  r.ar.setAttribute('transform', `rotate(${f2(r.armR.x)} ${sh} ${shy})`)
   r.eyes.setAttribute('display', mood ? 'none' : 'inline')
   r.hp.setAttribute('display', mood === 'happy' ? 'inline' : 'none')
   r.zz.setAttribute('display', mood === 'sleep' ? 'inline' : 'none')
   r.ms.setAttribute('display', o ? 'none' : 'inline'); r.mo.setAttribute('display', o ? 'inline' : 'none')
-  r.lap.setAttribute('display', work ? 'inline' : 'none'); r.cog.setAttribute('display', work ? 'inline' : 'none')
-  if (work) r.cog.setAttribute('transform', `rotate(${((T * 160) % 360).toFixed(1)})`)
   r.sh.setAttribute('transform', `scale(${f2(sx * (1 - r.air.x * 0.5))} 1)`); r.sh.setAttribute('opacity', f2(1 - r.air.x * 0.85))
 }
 
 // ---------- geometry ----------
 function kb_rect(el) { const r = el.getBoundingClientRect(); return { x: r.left - kb_R.left, y: r.top - kb_R.top, w: r.width, h: r.height } }
-const kb_MW = 60, kb_FX = 30, kb_FY = 60 * 60 / 64 // dock/flyer mascot px, feet offset inside its svg
-function kb_feet(svg) { // feet of a dock mascot in #kb coords, clamped into the visible part of the dock strip
+const kb_TEMPO = 1.45 // global trip tempo (user: faster)
+const kb_DW = 46, kb_FB = 128 // sidebar mascot px; flyer base px (scaled by transform), feet at (64, 120) in the flyer
+function kb_feet(svg) { // feet of a sidebar mascot in #kb coords, clamped into the visible part of the list
   const r = kb_rect(svg), list = kb_rect(kb_q$('#kb .kb-dock-list'))
-  return { x: kb_clamp(r.x + kb_FX, list.x + 24, list.x + list.w - 24), y: r.y + kb_FY }
+  return { x: kb_clamp(r.x + r.w / 2, list.x + 16, list.x + list.w - 16), y: kb_clamp(r.y + r.h * 60 / 66, list.y + 30, list.y + list.h - 4) }
 }
+const kb_cardW = (r) => kb_clamp((r.h - 10) * 64 / 50, 64, kb_FB) // mascot px so it stands inside the card, card height minus padding
+function kb_spot(el) { const r = kb_rect(el), w = kb_cardW(r); return { x: r.x + r.w - 8 - w * 21 / 64, y: r.y + r.h - 5, s: w / kb_FB } }
 
 /** Scroll only the given box (never #kb/body, which are overflow:hidden but still scrollable from script). */
 function kb_reveal(el, box, axis) {
@@ -225,7 +230,7 @@ function kb_root(t) {
 }
 function kb_agents() {
   const out = [], seen = new Set(), gone = new Map()
-  for (const a of office?.live?.agents ?? []) if (a && !a.parent) { out.push({ id: a.id, title: a.title, ws: a.workspace, state: a.state, type: a.agentType }); seen.add(a.id) }
+  for (const a of office?.live?.agents ?? []) if (a && !a.parent) { out.push({ id: a.id, title: a.title, ws: a.workspace, state: a.state, type: a.agentType, tool: a.tool, toolInput: a.toolInput }); seen.add(a.id) }
   for (const t of kb_tasks.values()) {
     const r = kb_root(t)
     if (!r || seen.has(r)) continue
@@ -235,6 +240,23 @@ function kb_agents() {
   return out.concat([...gone.values()].sort((a, b) => b.at - a.at))
 }
 const kb_shows = (t) => !kb_filter || kb_filter.has(kb_root(t))
+/** What the agent is doing right now, from live tool + toolInput ("Đang đọc hooks/sign.ts"). */
+function kb_activity(a) {
+  if (!a || a.state !== 'working') return null
+  const tool = String(a.tool ?? ''), raw = String(a.toolInput ?? '').trim()
+  const first = raw.split(/\s+/)[0] ?? '', arg = /[\\/]/.test(first) ? first.split(/[\\/]/).filter(Boolean).slice(-2).join('/') : raw.slice(0, 48)
+  const verb = /^(Read|NotebookRead)/.test(tool) ? 'Đang đọc' : /^(Edit|Write|MultiEdit|NotebookEdit)/.test(tool) ? 'Đang sửa'
+    : /^(Bash|BashOutput)/.test(tool) ? (/\b(test|jest|vitest|pytest|mocha)\b/.test(raw) ? 'Đang chạy test' : 'Đang chạy') : /^(Grep|Glob|LS)/.test(tool) ? 'Đang tìm'
+      : /^Web/.test(tool) ? 'Đang tra web' : /^(Task|Agent)/.test(tool) ? 'Đang giao subagent' : /^mcp__/.test(tool) ? 'Đang gọi công cụ' : tool ? 'Đang dùng ' + tool : 'Đang suy nghĩ'
+  return verb === 'Đang chạy test' || !arg ? verb : `${verb} ${arg}`
+}
+/** Prop for the agent's working pose: from the live tool first, else from the kind of its newest card in progress. */
+function kb_workOf(a, kind) {
+  const tool = String(a?.tool ?? '')
+  if (/^(Read|Grep|Glob|LS|Web)/.test(tool)) return 'research'
+  if (/^Bash/.test(tool) && /\b(test|jest|vitest|pytest|mocha)\b/.test(String(a.toolInput ?? ''))) return 'test'
+  return kind ?? 'code'
+}
 
 function kb_sync() {
   kb_seen = office
@@ -247,7 +269,7 @@ function kb_sync() {
     if (!t?.id) continue
     ids.add(t.id); kb_tasks.set(t.id, t)
     const st = kb_st(t)
-    if (!kb_known.has(t.id)) { kb_shown.set(t.id, st); if (kb_ready) kb_new.add(t.id) }
+    if (!kb_known.has(t.id)) { kb_shown.set(t.id, st); if (kb_ready) { kb_new.add(t.id); if (t.sub && t.from) kb_splitNew.push(t.id) } }
     kb_known.set(t.id, st)
   }
   for (const id of [...kb_tasks.keys()]) if (!ids.has(id) && !kb_busy.has(id)) {
@@ -261,10 +283,11 @@ function kb_sync() {
 
 /** Status changes (data vs drawn) → mascot trips; too many at once, or the view hidden → straight to the end state. */
 function kb_diff() {
+  kb_splits()
   kb_render(true)
   const moved = []
   for (const t of kb_tasks.values()) if (!kb_busy.has(t.id) && kb_shown.get(t.id) !== kb_st(t)) moved.push(t)
-  if (!moved.length) return
+  if (!moved.length) { for (const root of kb_q.keys()) kb_pump(root); return }
   const instant = [], anim = kb_active() && !kb_rm() && moved.length <= 8, jobs = new Map()
   for (const t of moved) {
     const root = kb_root(t), el = kb_cards.get(t.id)
@@ -289,12 +312,32 @@ function kb_diff() {
 function kb_pump(root) {
   if (kb_run.has(root)) return
   const job = kb_q.get(root)?.shift()
-  if (job) kb_run.set(root, kb_trip(job))
+  if (job) kb_run.set(root, job.type === 'burst' ? kb_burst(job) : kb_trip(job))
+}
+/** New sub cards that share `from` and were created within 4 s = one parallel split → a burst job on the parent's queue. */
+function kb_splits() {
+  if (!kb_splitNew.length) return
+  const groups = []
+  for (const id of kb_splitNew) {
+    const t = kb_tasks.get(id)
+    if (!t) continue
+    const g = groups.find((x) => x.from === t.from && Math.abs(x.created - (t.created ?? 0)) <= 4000)
+    if (g) g.ids.push(id); else groups.push({ from: t.from, created: t.created ?? 0, ids: [id] })
+  }
+  kb_splitNew.length = 0
+  for (const g of groups) {
+    const src = [...kb_tasks.values()].find((t) => t.key === g.from), el = src && kb_cards.get(src.id), root = src ? kb_root(src) : ''
+    if (!kb_active() || kb_rm() || !el?.isConnected || !kb_slots.has(root) || kb_busy.has(src.id) || g.ids.length < 2) continue // plain pop-in / cross-fade
+    const q = kb_q.get(root) ?? []
+    q.push({ type: 'burst', root, srcId: src.id, ids: g.ids }); kb_q.set(root, q)
+    kb_busy.add(src.id)
+    for (const id of g.ids) { kb_busy.add(id); kb_hide.add(id); kb_new.delete(id) }
+  }
 }
 /** Leaving the view (or a reset): end every trip at its end state. */
 function kb_flush() {
   for (const g of kb_run.values()) g.return()
-  kb_run.clear(); kb_q.clear(); kb_busy.clear()
+  kb_run.clear(); kb_q.clear(); kb_busy.clear(); kb_hide.clear()
   for (const t of kb_tasks.values()) kb_shown.set(t.id, kb_st(t))
 }
 
@@ -315,20 +358,33 @@ function kb_dur(ms) {
 }
 const kb_abs = (ms) => (ms ? new Date(ms).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' }) : '—')
 
-// ---------- cards ----------
-function kb_groups() { // parentKey → number of cards in that request (incl. the parent itself)
+// ---------- cards: status circle + key, one-line title, one muted "what now" line, progress, priority bars + kind dot ----------
+function kb_groups() { // request key → number of cards in that request (incl. the request itself); also fills kb_splitInfo
   const n = new Map()
-  for (const t of kb_tasks.values()) if (t.parentKey) n.set(t.parentKey, (n.get(t.parentKey) ?? 1) + 1)
+  kb_splitInfo = new Map()
+  for (const t of kb_tasks.values()) {
+    if (kb_hide.has(t.id)) continue // not torn off yet
+    const p = t.parentKey ?? (t.sub ? t.from : null)
+    if (p) n.set(p, (n.get(p) ?? 1) + 1)
+    if (t.sub && t.from) { const x = kb_splitInfo.get(t.from) ?? { n: 0, d: 0 }; x.n++; if (kb_st(t) === 'done') x.d++; kb_splitInfo.set(t.from, x) }
+  }
   return n
 }
 function kb_fill(el, t, st, groups) {
   const kind = kb_KIND[t.kind] ? t.kind : 'code', [kindVi, kc] = kb_KIND[kind], prio = kb_PRIO[t.priority] ? t.priority : 'normal'
-  const root = kb_root(t), L = kb_look(root), gk = t.parentKey ?? (groups.has(t.key) ? t.key : null), cancel = t.outcome === 'cancel'
-  let time
-  if (st === 'done') time = `${kb_ico(cancel ? 'x' : 'check', 12)}<span>${cancel ? 'Huỷ' : 'Xong'} ${kb_ago(t.finished ?? t.created)}</span>${t.started && t.finished ? `<em>${kb_dur(t.finished - t.started)}</em>` : ''}`
-  else if (st === 'doing') time = `${kb_ico('clock', 12)}<span>Đang làm ${t.started ? kb_dur(Date.now() - t.started) : ''}</span>`
-  else time = `${kb_ico('clock', 12)}<span>${kb_ago(t.created)}</span>`
-  const sig = [t.title, t.desc, st, kind, prio, root, t.workspace, gk, groups.get(gk), t.outcome, t.sub, time, L.name].join('\u0001')
+  const root = kb_root(t), L = kb_look(root), gk = t.parentKey ?? (t.sub ? t.from : null) ?? (groups.has(t.key) ? t.key : null), cancel = t.outcome === 'cancel'
+  const ag = kb_byId.get(root), cli = ag?.title ?? t.agentLabel ?? root
+  let line, time, prog = 0
+  if (st === 'done') { line = cancel ? 'Đã huỷ' : `Xong ${kb_ago(t.finished ?? t.created)}${t.started && t.finished ? ' · mất ' + kb_dur(t.finished - t.started) : ''}`; time = '' }
+  else if (st === 'doing') {
+    line = kb_activity(kb_byId.get(t.agent) ?? ag) ?? (t.sub ? 'Subagent đang xử lý' : 'Đang xử lý')
+    const el2 = t.started ? Date.now() - t.started : 0
+    prog = Math.round(100 * (1 - Math.exp(-el2 / 6e5))) // no ETA in the data: eases towards full over ~20 min
+    time = t.started ? kb_dur(el2) : ''
+  } else { line = t.desc || 'Chờ agent nhận việc'; time = kb_ago(t.created) }
+  const sp = kb_splitInfo.get(t.key)
+  if (sp && st !== 'done') { line = `${sp.n} việc song song · ${sp.d}/${sp.n} xong`; prog = Math.round(100 * sp.d / sp.n) }
+  const sig = [t.title, t.desc, st, kind, prio, root, t.workspace, gk, groups.get(gk), t.outcome, t.sub, line, time, prog, L.name].join('\u0001')
   el.style.setProperty('--kc', kc)
   el.style.setProperty('--gc', gk ? ds_hsl(((ds_hash(gk) % 997) * 137.508) % 360, 70, 62) : 'transparent')
   el.className = `kb-card kb-s-${st}` + (gk ? ' kb-g' : '') + (cancel ? ' kb-cancel' : '') + (kb_open.has(t.id) ? ' kb-open' : '') +
@@ -336,23 +392,23 @@ function kb_fill(el, t, st, groups) {
   el.setAttribute('aria-expanded', String(kb_open.has(t.id)))
   if (el._sig === sig) return
   el._sig = sig
-  const ag = kb_byId.get(root), cli = ag?.title ?? t.agentLabel ?? root
+  el.title = `${t.key ?? ''} · ${kindVi} · ${kb_PRIO[prio][0]}\n${L.name} (${cli})${t.workspace ? ' · ' + t.workspace : ''}`
   el.innerHTML =
-    `<div class="kb-c-top"><span class="kb-kind">${kb_ico(kind, 13)}${kindVi}</span><span class="kb-key">${kb_esc(t.key ?? t.id)}</span>` +
-    `<span class="kb-prio kb-p-${prio}" title="${kb_PRIO[prio]}">${kb_ico(prio, 15)}</span></div>` +
+    `<div class="kb-c-top"><span class="kb-sc">${kb_statusIco(st, cancel)}</span><span class="kb-key">${kb_esc(t.key ?? t.id)}</span>` +
+    (gk ? `<span class="kb-grp" title="Cùng yêu cầu ${kb_esc(gk)}: ${groups.get(gk) ?? 1} việc">${kb_ico('link', 11)}${groups.get(gk) ?? 1}</span>` : '') +
+    (time ? `<span class="kb-time">${time}</span>` : '') + `</div>` +
     `<h4 class="kb-c-title">${kb_esc(t.title || '(không tiêu đề)')}</h4>` +
-    (t.desc ? `<p class="kb-c-desc">${kb_esc(t.desc)}</p>` : '') +
-    `<div class="kb-c-tags">${cancel ? '<span class="kb-tag kb-t-cancel">Đã huỷ</span>' : ''}` +
-    (gk ? `<span class="kb-tag kb-t-link" title="Cùng yêu cầu ${kb_esc(gk)}">${kb_ico('link', 12)}${kb_esc(gk)}<b>${groups.get(gk) ?? 1} việc</b></span>` : '') +
-    (t.workspace ? `<span class="kb-tag" title="Workspace">${kb_ico('folder', 12)}${kb_esc(t.workspace)}</span>` : '') + `</div>` +
-    `<div class="kb-c-foot"><span class="kb-who" title="${kb_esc(L.name)} · ${kb_esc(cli)}" style="--lc:${L.color}">${kb_svg(L, 20, 'kb-mini')}<b>${kb_esc(L.name)}</b><span>${kb_esc(cli)}${t.sub ? ' · subagent' : ''}</span></span>` +
-    `<span class="kb-time" title="Tạo ${kb_abs(t.created)}">${time}</span></div>` +
+    `<p class="kb-c-act">${kb_esc(line)}</p>` +
+    (st === 'doing' ? `<i class="kb-bar"><b style="width:${Math.max(8, prog)}%"></b></i>` : '') +
+    `<div class="kb-c-foot"><span class="kb-prio kb-p-${prio}" title="${kb_PRIO[prio][0]}">${kb_prioIco(prio)}</span>` +
+    `<span class="kb-kind"><i></i>${kindVi}</span><span class="kb-who" style="--lc:${L.color}" title="${kb_esc(L.name)} · ${kb_esc(cli)}">${kb_svg(L, 20, 'kb-mini')}</span></div>` +
     `<div class="kb-c-more">${t.desc ? `<p>${kb_esc(t.desc)}</p>` : ''}<dl>` +
-    `<dt>CLI</dt><dd>${kb_esc(cli)}${t.agentType ? ` <span class="kb-dim">(${kb_esc(t.agentType)})</span>` : ''}</dd>` +
+    `<dt>Agent</dt><dd>${kb_esc(L.name)} · ${kb_esc(cli)}${t.agentType ? ` <span class="kb-dim">(${kb_esc(t.agentType)})</span>` : ''}${t.sub ? ' · subagent' : ''}</dd>` +
+    (t.workspace ? `<dt>Workspace</dt><dd>${kb_esc(t.workspace)}</dd>` : '') +
     (gk ? `<dt>Yêu cầu</dt><dd>${kb_esc(gk)} · ${groups.get(gk) ?? 1} việc</dd>` : '') +
+    `<dt>Ưu tiên</dt><dd>${kb_PRIO[prio][0]}</dd>` +
     `<dt>Tạo</dt><dd>${kb_abs(t.created)}</dd><dt>Bắt đầu</dt><dd>${kb_abs(t.started)}</dd><dt>Kết thúc</dt><dd>${kb_abs(t.finished)}</dd>` +
-    (t.started && t.finished ? `<dt>Thời lượng</dt><dd>${kb_dur(t.finished - t.started)}</dd>` : '') +
-    (t.outcome ? `<dt>Kết quả</dt><dd>${t.outcome === 'ok' ? 'Hoàn tất' : 'Đã huỷ'}</dd>` : '') + `</dl></div>`
+    (t.started && t.finished ? `<dt>Thời lượng</dt><dd>${kb_dur(t.finished - t.started)}</dd>` : '') + `</dl></div>`
 }
 function kb_card(t) {
   let el = kb_cards.get(t.id)
@@ -383,15 +439,14 @@ function kb_render(flip) {
   if (!root || !kb_active()) return
   const groups = kb_groups(), cols = { todo: [], doing: [], done: [] }, counts = { todo: 0, doing: 0, done: 0 }
   for (const t of kb_tasks.values()) {
-    if (!kb_shows(t)) continue
+    if (!kb_shows(t) || kb_hide.has(t.id)) continue
     const st = kb_shown.get(t.id) ?? kb_st(t)
     cols[st].push(t); counts[st]++
   }
   cols.todo.sort((a, b) => (a.created ?? 0) - (b.created ?? 0)) // queue: next up on top
   cols.doing.sort((a, b) => (b.started ?? b.created ?? 0) - (a.started ?? a.created ?? 0))
   cols.done.sort((a, b) => (b.finished ?? b.created ?? 0) - (a.finished ?? a.created ?? 0))
-  // keep cards that are being carried in the list even past the "show more" cut
-  const doneShow = cols.done.filter((t, i) => i < kb_doneLimit || kb_busy.has(t.id))
+  const doneShow = cols.done.filter((t, i) => i < kb_doneLimit || kb_busy.has(t.id)) // carried cards stay even past the cut
   const apply = () => {
     for (const s of kb_COLS) {
       const col = kb_q$(`.kb-col[data-s="${s}"]`, root), list = kb_q$('.kb-list', col), want = s === 'done' ? doneShow : cols[s]
@@ -403,7 +458,7 @@ function kb_render(flip) {
       })
       for (const el of [...list.children]) if (!keep.has(el)) el.remove()
       const n = kb_q$('.kb-count', col)
-      if (n.textContent !== String(counts[s])) { n.textContent = counts[s].toLocaleString('vi-VN'); if (kb_ready && !kb_rm()) n.animate([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'cubic-bezier(.3,1.6,.5,1)' }) }
+      if (n.textContent !== counts[s].toLocaleString('vi-VN')) { n.textContent = counts[s].toLocaleString('vi-VN'); if (kb_ready && !kb_rm()) n.animate([{ transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'cubic-bezier(.3,1.6,.5,1)' }) }
       kb_q$('.kb-empty', col).hidden = want.length > 0
       if (s === 'done') {
         const more = kb_q$('.kb-more', col), rest = cols.done.length - doneShow.length
@@ -415,20 +470,45 @@ function kb_render(flip) {
   if (flip) kb_flip(apply); else apply()
   for (const id of kb_new) { // new requests pop into their column
     const el = kb_cards.get(id)
-    if (el?.isConnected && !kb_rm()) el.animate([{ opacity: 0, transform: 'translateY(-14px) scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.25,1.45,.45,1)' })
+    if (!el?.isConnected) continue
+    if (kb_rm()) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' }) // reduced motion: cross-fade only
+    else el.animate([{ opacity: 0, transform: 'translateY(-14px) scale(.94)' }, { opacity: 1, transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.25,1.45,.45,1)' })
   }
   kb_new.clear()
-  const all = kb_tasks.size, vis = counts.todo + counts.doing + counts.done
-  kb_q$('.kb-total', root).textContent = `${vis.toLocaleString('vi-VN')} thẻ` + (vis !== all ? ` / ${all.toLocaleString('vi-VN')}` : '')
+  kb_kpis(cols)
 }
 function kb_flash(el) { if (el?.isConnected) { el.classList.remove('kb-flash'); void el.offsetWidth; el.classList.add('kb-flash') } }
 
-// ---------- dock ----------
+// ---------- top bar: live KPIs + "what the team is doing now" mix ----------
+function kb_kpis(cols) {
+  const root = kb_q$('#kb'), day = new Date().setHours(0, 0, 0, 0)
+  const all = [...kb_tasks.values()].filter(kb_shows)
+  const today = all.filter((t) => kb_st(t) === 'done' && t.outcome !== 'cancel' && (t.finished ?? 0) >= day)
+  const bugs = today.filter((t) => t.kind === 'fix').length
+  const lt = (today.length ? today : all.filter((t) => kb_st(t) === 'done' && t.outcome !== 'cancel' && t.finished && t.created).slice(-100))
+  const avg = lt.length ? lt.reduce((s, t) => s + (t.finished - t.created), 0) / lt.length : 0
+  const tile = (ic, v, label, cls = '') => `<div class="kb-kpi ${cls}">${kb_ico(ic, 16)}<b>${v}</b><span>${label}</span></div>`
+  const html = tile('chat', cols.todo.length, 'yêu cầu chờ', 'k-todo') + tile('bolt', cols.doing.length, 'đang xử lý', 'k-doing') +
+    tile('check', today.length, 'xong hôm nay', 'k-done') + tile('fix', bugs, 'bug đã sửa', 'k-fix') + tile('clock', avg ? kb_dur(avg) : '—', 'trung bình mỗi việc', 'k-time')
+  const k = kb_q$('.kb-kpis', root)
+  if (k._h !== html) { k._h = html; k.innerHTML = html }
+  const mix = new Map()
+  for (const t of cols.doing) { const kd = kb_KIND[t.kind] ? t.kind : 'code'; mix.set(kd, (mix.get(kd) ?? 0) + 1) }
+  const parts = [...mix].sort((a, b) => b[1] - a[1]), total = cols.doing.length
+  const mhtml = total
+    ? `<span class="kb-mix-l">Đang làm</span><span class="kb-mix-bar">${parts.map(([kd, n]) => `<i style="flex:${n};background:${kb_KIND[kd][1]}"></i>`).join('')}</span>` +
+      `<span class="kb-mix-t">${parts.map(([kd, n]) => `<span><i style="background:${kb_KIND[kd][1]}"></i>${n} ${kb_KIND[kd][2]}</span>`).join('')}</span>`
+    : '<span class="kb-mix-l">Đội đang rảnh: chưa có việc đang làm</span>'
+  const m = kb_q$('.kb-mix', root)
+  if (m._h !== mhtml) { m._h = mhtml; m.innerHTML = mhtml }
+}
+
+// ---------- sidebar: agents (the mascots wait here; click = CLI filter) ----------
 function kb_dock() {
   const list = kb_q$('#kb .kb-dock-list')
   if (!list) return
   const agents = kb_agents(), doing = new Map()
-  for (const t of kb_tasks.values()) if (kb_st(t) === 'doing') { const r = kb_root(t); doing.set(r, (doing.get(r) ?? 0) + 1) }
+  for (const t of kb_tasks.values()) if (kb_st(t) === 'doing') { const r = kb_root(t), p = doing.get(r); if (!p || (t.started ?? 0) > (p.started ?? 0)) doing.set(r, t) }
   const keep = new Set()
   agents.forEach((a, i) => {
     let s = kb_slots.get(a.id)
@@ -436,37 +516,34 @@ function kb_dock() {
     if (!s) {
       const slot = document.createElement('button')
       slot.className = 'kb-agent'; slot.dataset.id = a.id; slot.style.setProperty('--lc', L.color)
-      slot.innerHTML = `<span class="kb-seat">${kb_svg(L, kb_MW)}<i class="kb-badge"></i></span><span class="kb-a-txt"><span class="kb-a-row"><b class="kb-a-name"></b><span class="kb-a-st"></span></span><span class="kb-a-cli"></span><span class="kb-a-trait"></span></span>`
+      slot.innerHTML = `<span class="kb-seat">${kb_svg(L, kb_DW)}<i class="kb-badge"></i></span><span class="kb-a-txt"><span class="kb-a-row"><b class="kb-a-name"></b><span class="kb-a-cli"></span></span><span class="kb-a-now"></span></span>`
       s = { slot, rig: kb_rig(kb_q$('svg', slot), L), sig: '' }
-      s.rig.slot = slot
       kb_slots.set(a.id, s)
     }
     keep.add(a.id)
     if (list.children[i] !== s.slot) list.insertBefore(s.slot, list.children[i] ?? null)
-    const st = kb_STATE[a.state] ?? kb_STATE.done, n = doing.get(a.id) ?? 0, on = !kb_filter || kb_filter.has(a.id)
-    const sig = [a.title, a.ws, a.state, n, on, !!kb_filter].join('|')
-    s.rig.state = a.state
+    const st = kb_STATE[a.state] ?? kb_STATE.done, cur = doing.get(a.id), on = !kb_filter || kb_filter.has(a.id)
+    const act = kb_activity(a), now = a.state === 'gone' ? 'Đã đóng' : cur ? `${cur.key} · ${act ?? 'đang xử lý'}` : a.state === 'working' ? act : st[0]
+    s.rig.state = a.state; s.rig.work = kb_workOf(a, cur?.kind)
+    const sig = [a.title, a.type, a.state, now, on, !!kb_filter].join('|')
     if (sig === s.sig) return
     s.sig = sig
     s.slot.className = `kb-agent kb-st-${st[1]}` + (on ? '' : ' kb-off') + (kb_filter && on ? ' kb-pick' : '') + (s.rig.away ? ' kb-away' : '')
     s.slot.setAttribute('aria-pressed', String(!!kb_filter && on))
-    s.slot.title = `${L.name} — ${a.title ?? a.id}${a.ws ? ' · ' + a.ws : ''}\n${L.pers.t}, ${L.flavor}\nBấm để ${!kb_filter ? 'chỉ xem CLI này' : on ? 'bỏ khỏi bộ lọc' : 'thêm vào bộ lọc'}`
+    s.slot.title = `${L.name} — ${a.title ?? a.id}${a.ws ? ' · ' + a.ws : ''}\nTính cách: ${L.pers.t}, ${L.flavor}\nBấm để ${!kb_filter ? 'chỉ xem CLI này' : on ? 'bỏ khỏi bộ lọc' : 'thêm vào bộ lọc'}`
     kb_q$('.kb-a-name', s.slot).textContent = L.name
-    kb_q$('.kb-a-cli', s.slot).textContent = (a.title ?? a.id) + (a.ws ? ' · ' + a.ws : '')
-    kb_q$('.kb-a-trait', s.slot).textContent = `${L.pers.t} · ${L.flavor}`
-    kb_q$('.kb-a-st', s.slot).innerHTML = `<i></i>${st[0]}${n ? ` · ${n}` : ''}`
-    kb_q$('.kb-a-st', s.slot).title = n ? `${n} thẻ đang làm` : ''
+    kb_q$('.kb-a-cli', s.slot).textContent = a.type ?? a.title ?? ''
+    kb_q$('.kb-a-now', s.slot).textContent = now
     kb_q$('.kb-badge', s.slot).textContent = a.state === 'blocked' ? '!' : a.state === 'waiting' ? '?' : a.state === 'gone' ? 'z' : ''
   })
   for (const [id, s] of kb_slots) if (!keep.has(id) && !kb_run.has(id)) { s.slot.remove(); kb_slots.delete(id) }
   const live = agents.filter((a) => a.state !== 'gone'), work = live.filter((a) => a.state === 'working').length
-  kb_q$('#kb .kb-dock-n').innerHTML = `<b>${live.length}</b> CLI`
-  kb_q$('#kb .kb-dock-sum').textContent = `${work} đang làm · ${live.length - work} rảnh` + (agents.length > live.length ? ` · ${agents.length - live.length} đã đóng` : '')
-  // filter strip in the toolbar
+  kb_q$('#kb .kb-side-n').textContent = `${live.length} CLI` + (agents.length > live.length ? ` · ${agents.length - live.length} đã đóng` : '')
+  kb_q$('#kb .kb-meter').innerHTML = `<span class="kb-meter-bars">${live.map((_, i) => `<i class="${i < work ? 'on' : ''}"></i>`).join('')}</span><b>${work} / ${live.length}</b> agent đang làm`
   const f = kb_q$('#kb .kb-filter')
   f.innerHTML = kb_filter
-    ? `<span class="kb-chip kb-on">${kb_ico('board', 13)}Đang lọc ${kb_filter.size}/${agents.length} CLI</span><button class="kb-chip kb-clear" type="button">${kb_ico('x', 12)}Bỏ lọc</button>`
-    : `<span class="kb-chip kb-on">${kb_ico('board', 13)}Tất cả CLI</span><span class="kb-hint">Bấm mascot để lọc theo CLI</span>`
+    ? `<span>Đang lọc ${kb_filter.size}/${agents.length} CLI</span><button class="kb-clear" type="button">${kb_ico('x', 12)}Bỏ lọc</button>`
+    : '<span>Bấm một agent để lọc bảng theo CLI</span>'
 }
 function kb_toggleFilter(id) {
   const all = kb_agents().map((a) => a.id)
@@ -490,19 +567,23 @@ function kb_saveUi(patch) {
 }
 
 // ---------- particles (one-shot, WAAPI on transform/opacity) ----------
-function kb_fx(cls, x, y, frames, ms, css = '') {
+function kb_fx(cls, x, y, frames, ms, css = '', ease = 'cubic-bezier(.15,.7,.3,1)') {
   if (kb_rm()) return
   const e = document.createElement('i')
   e.className = cls; e.style.cssText = `left:${x}px;top:${y}px;${css}`
   kb_q$('#kb .kb-fly').append(e)
-  e.animate(frames, { duration: ms, easing: 'cubic-bezier(.15,.7,.3,1)', fill: 'forwards' }).onfinish = () => e.remove()
+  e.animate(frames, { duration: ms, easing: ease, fill: 'forwards' }).onfinish = () => e.remove()
 }
-function kb_dust(x, y, k) {
+function kb_dust(x, y, k, s = 1) {
   const n = k > 3 ? 7 : 5
   for (let i = 0; i < n; i++) {
-    const s = (i / (n - 1)) * 2 - 1, dx = s * (14 + k * 4), dy = -4 - Math.random() * 6, sz = 4 + Math.random() * 4
-    kb_fx('kb-dust', x, y, [{ transform: 'translate(-50%,-50%) scale(.4)', opacity: 0.85 }, { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1.3)`, opacity: 0 }], 420 + Math.random() * 160, `width:${sz}px;height:${sz}px`)
+    const q = (i / (n - 1)) * 2 - 1, dx = q * (16 + k * 5) * s, dy = (-4 - Math.random() * 6) * s, sz = (5 + Math.random() * 5) * s
+    kb_fx('kb-dust', x + q * 10 * s, y, [{ transform: 'translate(-50%,-50%) scale(.4)', opacity: 0.8 }, { transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1.3)`, opacity: 0 }], 380 + Math.random() * 160, `width:${sz}px;height:${sz}px`)
   }
+}
+function kb_streak(x, y, dir, s = 1, a = 1) { // skid / brake marks: elongated puffs thrown backwards
+  const w = (14 + Math.random() * 10) * s
+  kb_fx('kb-streak', x - dir * 12 * s, y - 2 - Math.random() * 4 * s, [{ transform: 'translate(-50%,-50%) scaleX(.35)', opacity: 0.75 * a }, { transform: `translate(calc(-50% - ${dir * (22 + Math.random() * 14) * s}px), calc(-50% - ${3 * s}px)) scaleX(1.3)`, opacity: 0 }], 360 + Math.random() * 120, `width:${w}px;height:${3.5 * s}px`)
 }
 function kb_sparkle(el, cancel) {
   const r = kb_rect(el)
@@ -511,74 +592,152 @@ function kb_sparkle(el, cancel) {
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2 + Math.random() * 0.3, d = 26 + Math.random() * 30
     const x = r.x + r.w / 2 + Math.cos(a) * r.w * 0.38, y = r.y + r.h / 2 + Math.sin(a) * r.h * 0.42
-    kb_fx('kb-spark', x, y, [{ transform: 'translate(-50%,-50%) scale(0) rotate(0deg)', opacity: 1 }, { transform: `translate(calc(-50% + ${Math.cos(a) * d}px), calc(-50% + ${Math.sin(a) * d}px)) scale(1) rotate(90deg)`, opacity: 1, offset: 0.55 }, { transform: `translate(calc(-50% + ${Math.cos(a) * d * 1.3}px), calc(-50% + ${Math.sin(a) * d * 1.3}px)) scale(.2) rotate(160deg)`, opacity: 0 }], 760 + Math.random() * 240, `color:${cols[i % 4]}`)
+    kb_fx('kb-spark', x, y, [{ transform: 'translate(-50%,-50%) scale(0) rotate(0deg)', opacity: 1 }, { transform: `translate(calc(-50% + ${Math.cos(a) * d}px), calc(-50% + ${Math.sin(a) * d}px)) scale(1) rotate(90deg)`, opacity: 1, offset: 0.55 }, { transform: `translate(calc(-50% + ${Math.cos(a) * d * 1.3}px), calc(-50% + ${Math.sin(a) * d * 1.3}px)) scale(.2) rotate(160deg)`, opacity: 0 }], 700 + Math.random() * 220, `color:${cols[i % 4]}`)
   }
 }
 
-// ---------- the trip: dock → card → new column → dock ----------
-function kb_flyer(root) {
-  const s = kb_slots.get(root), L = s.rig.L, el = document.createElement('div')
-  el.className = 'kb-flyer'; el.innerHTML = kb_svg(L, kb_MW)
+// ---------- motion: hops, styles, legs ----------
+function kb_rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296 } } // mulberry32
+const kb_STYLE_K = ['calm', 'rush', 'chill', 'brake', 'slide']
+const kb_STYLE_W = { 'Nhanh nhảu': [0, 4, 0, 2, 3], 'Hăng hái': [0, 3, 1, 2, 3], 'Cẩn thận': [4, 0, 1, 3, 0], 'Điềm tĩnh': [3, 0, 3, 1, 0],
+  'Tỉ mỉ': [4, 1, 0, 3, 1], 'Lạc quan': [1, 1, 4, 0, 3], 'Tò mò': [2, 1, 2, 1, 2], 'Chăm chỉ': [3, 2, 0, 2, 1] }
+function kb_pickStyle(L, rng) {
+  if (kb_dbg.style) return kb_dbg.style
+  const w = kb_STYLE_W[L.pers.t] ?? [1, 1, 1, 1, 1]
+  let x = rng() * w.reduce((a, b) => a + b, 0)
+  for (let i = 0; i < w.length; i++) { x -= w[i]; if (x < 0) return kb_STYLE_K[i] }
+  return 'calm'
+}
+function kb_flyer(root) { return kb_flyerL(kb_slots.get(root).rig.L) }
+function kb_flyerL(L) {
+  const el = document.createElement('div')
+  el.className = 'kb-flyer'; el.innerHTML = kb_svg(L, kb_FB)
   kb_q$('#kb .kb-fly').append(el)
-  const f = { el, rig: kb_rig(el.firstChild, L), x: 0, y: 0, sp: L.pers.sp, hop: L.pers.hop }
-  f.rig.state = 'done'
+  const f = { el, rig: kb_rig(el.firstChild, L), x: 0, y: 0, s: kb_DW / kb_FB, sp: L.pers.sp * kb_TEMPO, hop: L.pers.hop }
   kb_flyers.add(f)
   return f
 }
 function* kb_wait(s) { let t = 0; while (t < s) t += yield }
-function* kb_crouch(f, s = 0.13) { // anticipation: squash down, then spring up into the stretch
-  f.rig.crouch = -0.19
+function* kb_crouch(f, s = 0.08) { // anticipation: squash down, then spring up into the stretch
+  f.rig.crouch = -0.2
   yield* kb_wait(s / f.sp)
-  f.rig.crouch = 0; f.rig.sq.v += 4.6; f.rig.ay.v += 46
+  f.rig.crouch = 0; f.rig.sq.v += 4.8
 }
-function kb_land(f, k) {
+function kb_land(f, k, dir = 0) {
   const r = f.rig
-  r.sq.v -= k; r.ay.v += k * 24; r.a2.v += (Math.random() < 0.5 ? -1 : 1) * 120 * k
-  if (k > 1.5) kb_dust(f.x, f.y, k)
+  r.sq.v -= k; r.wob.v += dir * 90 * k
+  if (k > 1.4) kb_dust(f.x, f.y, k, f.s * 2)
 }
-function* kb_jump(f, to, h, dur) { // ballistic-looking arc to a (possibly moving) target; stretch in the air, squash on landing
-  const ax = f.x, ay = f.y
-  let b = to()
-  const dist = Math.hypot(b.x - ax, b.y - ay)
-  dur ??= kb_clamp(0.3 + dist / 1500, 0.34, 0.8) / f.sp
-  h ??= kb_clamp(34 + dist * 0.2, 40, 150) * f.hop
-  const r = f.rig
+/** One hop to a (possibly moving) target. o: h, dur, peak (0..1, where the apex sits), side (sideways bulge), ease, spin, sTo (scale target). Returns impact. */
+function* kb_hop(f, to, o) {
+  const ax = f.x, ay = f.y, s0 = f.s, r = f.rig
   r.inAir = true
   let t = 0, px = ax, py = ay
-  while (t < dur) {
+  while (t < o.dur) {
     const dt = yield
     if (!dt) continue
-    t = Math.min(dur, t + dt); b = to()
-    const u = t / dur, e = u * u * (3 - 2 * u) * 0.4 + u * 0.6
-    f.x = ax + (b.x - ax) * e; f.y = ay + (b.y - ay) * e - h * 4 * u * (1 - u)
+    t = Math.min(o.dur, t + dt)
+    const b = to(), u = t / o.dur, e = o.ease(u), pk = o.peak ?? 0.5
+    const s = u < pk ? 0.5 * u / pk : 0.5 + 0.5 * (u - pk) / (1 - pk)
+    const dx = b.x - ax, dy = b.y - ay, len = Math.hypot(dx, dy) || 1, bulge = (o.side ?? 0) * Math.sin(Math.PI * u) * Math.min(70, len * 0.18)
+    f.x = ax + dx * e - (dy / len) * bulge; f.y = ay + dy * e + (dx / len) * bulge - o.h * 4 * s * (1 - s)
+    if (o.sTo) f.s = s0 + (o.sTo() - s0) * Math.min(1, e * 1.15)
+    if (o.spin) r.spin = o.spin * (u * u * (3 - 2 * u))
     r.vx = (f.x - px) / dt; r.vy = (f.y - py) / dt; px = f.x; py = f.y
   }
-  r.inAir = false
-  kb_land(f, kb_clamp(r.vy / 170, 1, 5))
+  r.inAir = false; r.spin = 0
+  const k = kb_clamp(r.vy / 180, 0.8, 4.5)
   r.vx = r.vy = 0
+  return k
 }
+const kb_easeIO = (u) => u * u * (3 - 2 * u) * 0.45 + u * 0.55
+/** One leg of a trip (dock → card, carry, card → dock) in a motion style. */
+function* kb_leg(f, to, style, rng, sTo, carry) {
+  const r = f.rig, sp = f.sp
+  let b = to()
+  const dist = Math.hypot(b.x - f.x, b.y - f.y), dir = Math.sign(b.x - f.x) || 1
+  if (dist < 3) return
+  const side = rng() * 2 - 1, peak = 0.36 + rng() * 0.26
+  if (style === 'rush') { // vội vã: leaning forward, quick small hops
+    const n = kb_clamp(Math.round(dist / 95), 2, 6)
+    r.leanT = dir * 12
+    for (let i = 0; i < n; i++) {
+      const sx = f.x, sy = f.y, k = 1 / (n - i), bb = to(), mid = { x: sx + (bb.x - sx) * k, y: sy + (bb.y - sy) * k }
+      yield* kb_crouch(f, 0.03)
+      const imp = yield* kb_hop(f, i === n - 1 ? to : () => mid, { h: (12 + rng() * 14) * f.hop, dur: (0.11 + rng() * 0.04) / sp, peak: 0.42 + rng() * 0.1, side: side * 0.25, ease: (u) => u, sTo })
+      kb_land(f, imp * 0.55, dir)
+    }
+    r.leanT = 0
+  } else if (style === 'chill') { // chill: lazy floaty arc, maybe a spin
+    yield* kb_crouch(f, 0.1)
+    const imp = yield* kb_hop(f, to, { h: kb_clamp(60 + dist * 0.26, 60, 170) * f.hop, dur: kb_clamp(0.36 + dist / 2000, 0.4, 0.72) / sp, peak, side, ease: (u) => u * u * (3 - 2 * u), spin: !carry && rng() < 0.6 ? 360 * dir : 0, sTo })
+    kb_land(f, imp * 0.75, dir)
+  } else if (style === 'brake') { // phanh: fast low arc that decelerates hard, then a lean-back
+    yield* kb_crouch(f, 0.05)
+    r.leanT = dir * 9
+    const imp = yield* kb_hop(f, to, { h: kb_clamp(22 + dist * 0.1, 22, 70) * f.hop, dur: kb_clamp(0.2 + dist / 2800, 0.22, 0.42) / sp, peak: 0.28 + rng() * 0.1, side: side * 0.5, ease: (u) => 1 - Math.pow(1 - u, 3.4), sTo })
+    r.leanT = -dir * 16; r.tilt.v -= dir * 140
+    kb_land(f, imp, dir)
+    for (let i = 0; i < 3; i++) kb_streak(f.x, f.y, dir, f.s * 2)
+    yield* kb_wait(0.1)
+    r.leanT = 0
+  } else if (style === 'slide') { // trượt: land short with momentum and skid to a stop
+    const short = Math.min(80, dist * 0.34), land = () => { const bb = to(); return { x: bb.x - dir * short, y: bb.y } }
+    yield* kb_crouch(f, 0.05)
+    r.leanT = dir * 6
+    const imp = yield* kb_hop(f, land, { h: kb_clamp(26 + dist * 0.13, 26, 100) * f.hop, dur: kb_clamp(0.22 + dist / 2400, 0.24, 0.46) / sp, peak, side, ease: kb_easeIO, sTo })
+    kb_land(f, imp * 0.7, dir)
+    r.leanT = -dir * 12; r.crouch = -0.1
+    const sx = f.x, sy = f.y, dur = (0.2 + short / 700) / sp
+    let t = 0, dust = 0
+    while (t < dur) {
+      const dt = yield
+      if (!dt) continue
+      t = Math.min(dur, t + dt)
+      const u = t / dur, e = 1 - Math.pow(1 - u, 2.4), bb = to()
+      f.x = sx + (bb.x - sx) * e; f.y = sy + (bb.y - sy) * e
+      r.vx = 0
+      if (sTo) f.s = sTo()
+      if (t - dust > 0.045 && u < 0.8) { dust = t; kb_streak(f.x, f.y, dir, f.s * 2, 1 - u) }
+    }
+    r.crouch = 0; r.leanT = 0; r.wob.v += dir * 160; r.sq.v += 1.4
+  } else { // từ tốn: one (or two) unhurried arcs
+    const n = dist > 440 ? 2 : 1
+    for (let i = 0; i < n; i++) {
+      const sx = f.x, sy = f.y, bb = to(), k = 1 / (n - i), mid = { x: sx + (bb.x - sx) * k, y: sy + (bb.y - sy) * k }, leg = Math.hypot(mid.x - sx, mid.y - sy)
+      yield* kb_crouch(f, 0.08)
+      const imp = yield* kb_hop(f, i === n - 1 ? to : () => mid, { h: kb_clamp(30 + leg * 0.17, 32, 110) * f.hop, dur: kb_clamp(0.28 + leg / 2100, 0.3, 0.55) / sp, peak, side: side * 0.6, ease: kb_easeIO, sTo })
+      kb_land(f, imp, dir)
+    }
+  }
+}
+
+// ---------- the trip: sidebar → card → new column → sidebar ----------
 function kb_clone(el, i, f) {
   const r = kb_rect(el), c = el.cloneNode(true)
-  c.classList.add('kb-clone'); c.removeAttribute('tabindex'); c.removeAttribute('role'); c.style.width = r.w + 'px'; c.style.zIndex = String(10 - i)
+  c.classList.add('kb-clone'); c.removeAttribute('tabindex'); c.removeAttribute('role'); c.removeAttribute('title'); c.style.width = r.w + 'px'; c.style.zIndex = String(10 - i)
+  const gx = f.x - r.x, gy = f.y - r.y
+  c.style.transformOrigin = `${gx}px ${gy}px`
   c.style.transform = `translate3d(${r.x}px, ${r.y}px, 0)`
   kb_q$('#kb .kb-fly').append(c)
   el.classList.add('kb-hold')
   if (el._f) { el._f = null; el.style.transform = ''; kb_flips.delete(el) }
-  const o = { el, c, f, i, w: r.w, px: kb_sp(r.x), py: kb_sp(r.y), rot: kb_sp(0), lift: kb_sp(0), free: false, delay: 0, prev: null }
+  const o = { el, c, f, i, gx, gy, px: kb_sp(r.x), py: kb_sp(r.y), rot: kb_sp(0), lift: kb_sp(0), free: false, delay: 0, prev: null }
   kb_clones.add(o)
   return o
 }
 function kb_unclone(o) { o.c.remove(); o.el.classList.remove('kb-hold'); kb_clones.delete(o) }
 function kb_cloneTick(o, dt) {
-  let tx, ty, k = 360, c = 24
+  let tx, ty, k = 380, c = 24
   if (o.free) {
-    if (o.delay > 0) { o.delay -= dt; tx = o.px.t; ty = o.py.t } else { const r = kb_rect(o.el); tx = r.x; ty = r.y; k = 240; c = 17 }
-  } else if (!o.prev) { tx = o.f.x - o.w * 0.72; ty = o.f.y - 9 - o.lift.x * 4 }
-  else { tx = o.prev.px.x + 7; ty = o.prev.py.x + 6; k = 150; c = 14 }
+    if (o.delay > 0) { o.delay -= dt; tx = o.px.t; ty = o.py.t } else { const r = kb_rect(o.el); tx = r.x; ty = r.y; k = 260; c = 17 }
+  } else if (!o.prev) { tx = o.f.x - o.gx; ty = o.f.y - o.gy - o.lift.x * 5 }
+  else { tx = o.prev.px.x - 8; ty = o.prev.py.x + 7; k = 160; c = 14 }
   o.px.t = tx; o.py.t = ty
-  o.rot.t = o.free ? 0 : kb_clamp((tx - o.px.x) * 0.09, -9, 9) - 1.8 * o.lift.x + o.i * 2.4
-  kb_step(o.px, k, c, dt); kb_step(o.py, k, c, dt); kb_step(o.rot, 200, 15, dt); kb_step(o.lift, 210, 20, dt)
-  o.c.style.transform = `translate3d(${o.px.x.toFixed(1)}px, ${o.py.x.toFixed(1)}px, 0) rotate(${o.rot.x.toFixed(2)}deg) scale(${(1 + o.lift.x * 0.035).toFixed(4)})`
+  // carried cards swing clearly (8–12°) towards where they are being hauled, then settle flat
+  o.rot.t = o.free ? 0 : kb_clamp((tx - o.px.x) * 0.12 + o.f.rig.vx * 0.01, -12, 12) - 7 * o.lift.x * (o.i % 2 ? -1 : 1)
+  kb_step(o.px, k, c, dt); kb_step(o.py, k, c, dt); kb_step(o.rot, 190, 13, dt); kb_step(o.lift, 220, 20, dt)
+  o.c.style.transform = `translate3d(${o.px.x.toFixed(1)}px, ${o.py.x.toFixed(1)}px, 0) rotate(${o.rot.x.toFixed(2)}deg) scale(${(1 + o.lift.x * 0.04).toFixed(4)})`
   o.c.classList.toggle('kb-lifted', o.lift.t > 0.5)
 }
 function* kb_trip(job) {
@@ -587,64 +746,50 @@ function* kb_trip(job) {
   try {
     const els = job.ids.map((id) => kb_cards.get(id)).filter((e) => e?.isConnected)
     if (!dock || !els.length) return
+    const L = dock.rig.L, rng = kb_rng(ds_hash(job.ids.join() + '>' + kb_st(kb_tasks.get(job.ids[0]))))
     f = kb_flyer(job.root)
-    const home = () => kb_feet(dock.rig.svg)
+    const home = () => kb_feet(dock.rig.svg), sDock = () => kb_DW / kb_FB
     Object.assign(f, home())
     kb_copyRig(dock.rig, f.rig)
     dock.rig.away = true; dock.slot.classList.add('kb-away')
-    if ((kb_q.get(job.root)?.length ?? 0) > 0) f.sp *= 1.35 // more work waiting: hurry
-    const lead = els[0], grip = () => { const r = kb_rect(lead); return { x: r.x + r.w * 0.72, y: r.y + 9 } }
-    kb_reveal(dock.slot, dock.slot.parentElement, 'x'); kb_revealCard(lead)
-    // 1. anticipation + jump down onto the card
-    yield* kb_crouch(f)
-    yield* kb_jump(f, grip)
-    yield* kb_wait(0.07 / f.sp)
-    // 2. grab: arms down, the card dips on contact then lifts with a shadow and a slight tilt
-    f.rig.pose = 'grab'
-    yield* kb_wait(0.09 / f.sp)
+    if ((kb_q.get(job.root)?.length ?? 0) > 0) f.sp *= 1.3 // more work waiting: hurry
+    const lead = els[0], spot = () => kb_spot(lead), sCard = () => kb_spot(lead).s
+    kb_reveal(dock.slot, dock.slot.parentElement, 'y'); kb_reveal(dock.slot, dock.slot.parentElement, 'x'); kb_revealCard(lead)
+    // 1. down onto the card, landing inside its right-hand side
+    yield* kb_leg(f, spot, kb_pickStyle(L, rng), rng, sCard)
+    // 2. grab: the card dips on contact, then lifts and tilts with a shadow
+    f.rig.crouch = -0.12
+    yield* kb_wait(0.05 / f.sp)
     els.forEach((el, i) => clones.push(kb_clone(el, i, f)))
     clones.forEach((o, i) => { o.prev = clones[i - 1] ?? null; o.lift.t = 1 })
-    clones[0].py.v += 120; f.rig.sq.v -= 1.6
-    yield* kb_wait(0.24 / f.sp)
-    // 3. hop across, dragging the card: the old column closes the gap and the landing slot opens (FLIP)
+    clones[0].py.v += 110; f.rig.crouch = 0; f.rig.sq.v += 2.6
+    yield* kb_wait(0.12 / f.sp)
+    // 3. ride the card to its new column: the old column closes the gap, the landing slot opens (FLIP)
     for (const id of job.ids) { const t = kb_tasks.get(id); if (t) kb_shown.set(id, kb_st(t)) }
     departed = true
     kb_render(true)
-    f.rig.pose = 'carry'
     kb_revealCard(lead)
-    let b = grip()
-    const n = kb_clamp(Math.round(Math.hypot(b.x - f.x, b.y - f.y) / 190), 1, 4)
-    for (let i = 0; i < n; i++) {
-      b = grip()
-      const sx = f.x, sy = f.y, k = 1 / (n - i), mid = { x: sx + (b.x - sx) * k, y: sy + (b.y - sy) * k }
-      const leg = Math.hypot(mid.x - sx, mid.y - sy)
-      yield* kb_crouch(f, 0.07)
-      yield* kb_jump(f, i === n - 1 ? grip : () => mid, (26 + leg * 0.08) * f.hop, kb_clamp(0.24 + leg / 1600, 0.26, 0.5) / f.sp)
-    }
-    // 4. drop: the card settles into its slot with a little overshoot; sparkle when it lands in Done
-    f.rig.pose = 'idle'
-    clones.forEach((o, i) => { o.free = true; o.delay = i * 0.07; o.lift.t = 0; o.py.v -= 60 })
-    f.rig.sq.v -= 1.2
-    yield* kb_wait(0.34 + clones.length * 0.07)
+    yield* kb_leg(f, spot, kb_pickStyle(L, rng), rng, sCard, true)
+    // 4. drop: settle with a little overshoot; sparkle in Done
+    clones.forEach((o, i) => { o.free = true; o.delay = i * 0.05; o.lift.t = 0; o.py.v -= 50 })
+    f.rig.sq.v -= 1.4
+    yield* kb_wait(0.22 + clones.length * 0.05)
     for (const o of clones) kb_unclone(o)
     clones.length = 0
     const t0 = kb_tasks.get(job.ids[0]), done = kb_shown.get(job.ids[0]) === 'done', cancel = t0?.outcome === 'cancel'
     for (const el of els) { el.classList.remove('kb-landed'); void el.offsetWidth; el.classList.add('kb-landed') }
     if (done) kb_sparkle(lead, cancel)
-    if (done && !cancel) { // 5a. a happy hop on the spot
-      f.rig.mood = 'happy'; f.rig.pose = 'yay'
-      const spot = { x: f.x, y: f.y }
-      yield* kb_crouch(f, 0.08)
-      yield* kb_jump(f, () => spot, 22 * f.hop, 0.3 / f.sp)
-      yield* kb_wait(0.12)
-    } else yield* kb_wait(0.18)
-    f.rig.pose = 'idle'
-    yield* kb_wait(0.1)
+    if (done && !cancel) { // a happy hop on the spot
+      f.rig.mood = 'happy'
+      const p = { x: f.x, y: f.y }
+      yield* kb_crouch(f, 0.05)
+      kb_land(f, yield* kb_hop(f, () => p, { h: 18 * f.hop, dur: 0.22 / f.sp, ease: (u) => u }), 0)
+    } else yield* kb_wait(0.08)
+    yield* kb_wait(0.06)
     f.rig.mood = null
-    // 5b. back to the dock slot and settle
-    yield* kb_crouch(f)
-    yield* kb_jump(f, home)
-    yield* kb_wait(0.05)
+    // 5. back to the sidebar and settle
+    yield* kb_leg(f, home, kb_pickStyle(L, rng), rng, sDock)
+    yield* kb_wait(0.04)
   } finally {
     for (const o of clones) kb_unclone(o)
     if (!departed) for (const id of job.ids) { const t = kb_tasks.get(id); if (t) kb_shown.set(id, kb_st(t)) }
@@ -652,6 +797,181 @@ function* kb_trip(job) {
     if (f) { kb_copyRig(f.rig, dock.rig); f.el.remove(); kb_flyers.delete(f) }
     if (dock) { dock.rig.away = false; dock.slot.classList.remove('kb-away'); dock.rig.last = '' }
     kb_diffSoon = true // the data may have moved on while we travelled
+  }
+}
+
+// ---------- split burst: helpers pull the request card apart into N parallel sub cards ----------
+let kb_stop = 0 // hit-stop seconds left
+function* kb_all(gs) { let dt = 0; for (;;) { gs = gs.filter((g) => !g.next(dt).done); if (!gs.length) return; dt = yield } }
+function* kb_after(s, g) { yield* kb_wait(s); yield* g }
+const kb_tint = (L, i) => ({ ...L, color: shade(L.color, [1.2, 0.84, 1.34, 0.74, 1.1, 0.92][i % 6]), acc: i % 2 ? 'none' : L.acc, eyes: kb_EYES[(kb_EYES.indexOf(L.eyes) + i) % 3] })
+function kb_shard(x, y, vx, vy, spin) { // one torn crumb: ballistic path (gravity) sampled into keyframes, so the motion is real, not eased
+  const T = 0.55 + Math.random() * 0.3, sz = 4 + Math.random() * 7, fr = []
+  for (let i = 0; i <= 10; i++) { const t = T * i / 10; fr.push({ transform: `translate(-50%,-50%) translate(${(vx * t).toFixed(1)}px, ${(vy * t + 900 * t * t).toFixed(1)}px) rotate(${(spin * t).toFixed(0)}deg) scale(${(1 - 0.45 * i / 10).toFixed(2)})`, opacity: i < 6 ? 1 : (10 - i) / 4 }) }
+  kb_fx('kb-shard', x, y, fr, T * 1000, `width:${sz.toFixed(1)}px;height:${(sz * (0.5 + Math.random())).toFixed(1)}px`, 'linear')
+}
+/** Pull geometry for piece i of n: outward direction, where the hand grabs the card edge. */
+function kb_pull(r, i, n) {
+  const q = ((i + 0.5) / n) * 2 - 1, dx0 = q * 1.6, dy0 = (n === 2 ? 0.35 * (i ? 1 : -1) : (i % 2 ? 1 : -1) * (1 - Math.abs(q)) * 1.5) || -0.3
+  const l = Math.hypot(dx0, dy0), d = { x: dx0 / l, y: dy0 / l }, c = { x: r.x + (i + 0.5) * r.w / n, y: r.y + r.h / 2 }
+  const k = Math.min(Math.abs(d.x) > 1e-3 ? (d.x > 0 ? r.x + r.w - c.x : c.x - r.x) / Math.abs(d.x) : 1e9, Math.abs(d.y) > 1e-3 ? (r.h / 2) / Math.abs(d.y) : 1e9)
+  return { d, c, q, g: { x: c.x + d.x * k, y: c.y + d.y * k } }
+}
+function* kb_burst(job) {
+  const dock = kb_slots.get(job.root), src = kb_cards.get(job.srcId), parts = [], helpers = [], fx = [], near = []
+  let f = null, torn = false
+  try {
+    const subs = job.ids.map((id) => kb_tasks.get(id)).filter(Boolean)
+    if (!dock || !src?.isConnected || subs.length < 2) return
+    subs.sort((a, b) => String(a.key).localeCompare(String(b.key), 'en', { numeric: true }))
+    const n = subs.length, L = dock.rig.L, rng = kb_rng(ds_hash(job.ids.join() + '/burst'))
+    f = kb_flyer(job.root)
+    const home = () => kb_feet(dock.rig.svg)
+    Object.assign(f, home()); kb_copyRig(dock.rig, f.rig)
+    dock.rig.away = true; dock.slot.classList.add('kb-away')
+    kb_reveal(dock.slot, dock.slot.parentElement, 'y'); kb_reveal(dock.slot, dock.slot.parentElement, 'x'); kb_revealCard(src)
+    // 1. gather: the agent hops onto the request, its helpers pop out of it and grab the edges
+    yield* kb_leg(f, () => kb_spot(src), kb_pickStyle(L, rng), rng, () => kb_spot(src).s)
+    const r = kb_rect(src), hs = kb_cardW(r) * 0.6 / kb_FB, hpx = hs * kb_FB, P = subs.map((_, i) => kb_pull(r, i, n))
+    const stand = P.map((p) => ({ x: p.g.x + p.d.x * hpx * 0.26, y: p.g.y + p.d.y * hpx * 0.22 + hpx * 0.3 }))
+    const ups = P.filter((p) => p.d.y < -0.5).map((p) => p.c.x), fx0 = [0.22, 0.5, 0.78].map((k) => r.x + r.w * k).sort((a, b) => Math.min(...ups.map((u) => Math.abs(u - b)), 1e9) - Math.min(...ups.map((u) => Math.abs(u - a)), 1e9))[0]
+    const boss = { x: fx0, y: r.y + 3 } // the agent itself supervises from the top edge
+    yield* kb_crouch(f, 0.06)
+    kb_land(f, yield* kb_hop(f, () => boss, { h: 26, dur: 0.24 / f.sp, ease: kb_easeIO, sTo: () => hs * 1.25 }), 0)
+    yield* kb_all(subs.map((t, i) => kb_after(i * 0.07 / f.sp, (function* () {
+      const h = kb_flyerL(kb_tint(L, i))
+      Object.assign(h, { x: f.x, y: f.y - hpx * 0.35, s: 0.05, sp: f.sp })
+      helpers[i] = h; f.rig.sq.v += 3.2; f.rig.wob.v += (i % 2 ? 1 : -1) * 120 // each helper pops out of the agent
+      const imp = yield* kb_hop(h, () => stand[i], { h: 30 + rng() * 34, dur: (0.26 + rng() * 0.1) / h.sp, peak: 0.42, side: rng() * 2 - 1, ease: kb_easeIO, sTo: () => hs })
+      kb_land(h, imp * 0.6, Math.sign(P[i].d.x)); h.rig.crouch = -0.08
+    })())))
+    // 2. tension: the card is cut into n strips along torn seams; ease-in pull, rising high-frequency tremble, glowing seams, neighbours drawn in
+    const seamPts = [null]
+    for (let j = 1; j < n; j++) { const x0 = j * r.w / n, pts = [[x0, -40]]; for (let k = 0; k <= 6; k++) pts.push([x0 + (k % 2 ? 1 : -1) * (2.5 + rng() * 3.5), k * r.h / 6]); pts.push([x0, r.h + 40]); seamPts.push(pts) }
+    const px = (a) => a.map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join(',')
+    for (let i = 0; i < n; i++) {
+      const c = src.cloneNode(true), R = i === n - 1 ? [[r.w + 40, -40], [r.w + 40, r.h + 40]] : seamPts[i + 1], Lp = i === 0 ? [[-40, r.h + 40], [-40, -40]] : [...seamPts[i]].reverse()
+      c.classList.remove('kb-hold', 'kb-landed', 'kb-flash'); c.classList.add('kb-clone', 'kb-piece')
+      for (const a of ['tabindex', 'role', 'title']) c.removeAttribute(a)
+      c.style.width = r.w + 'px'; c.style.clipPath = `polygon(${px([...R, ...Lp])})`
+      c.style.transformOrigin = `${((i + 0.5) * r.w / n).toFixed(1)}px ${(r.h / 2).toFixed(1)}px`; c.style.transform = `translate3d(${r.x}px, ${r.y}px, 0)`
+      c.style.zIndex = '5'
+      kb_q$('#kb .kb-fly').append(c)
+      parts.push({ strip: c, p: P[i], t: subs[i], sub: null, card: null, x: kb_sp(P[i].c.x), y: kb_sp(P[i].c.y), r: kb_sp(0), sx: kb_sp(1), sy: kb_sp(1), done: false })
+    }
+    for (let j = 1; j < n; j++) { const e = document.createElement('i'); e.className = 'kb-seam'; e.style.height = r.h + 'px'; kb_q$('#kb .kb-fly').append(e); fx.push(e) }
+    src.classList.add('kb-hold')
+    for (const [el, sgn] of [[src.previousElementSibling, 1], [src.nextElementSibling, -1]]) if (el?.classList.contains('kb-card')) { el._f ??= { x: kb_sp(), y: kb_sp() }; Object.assign(el._f, { k: 260, c: 30 }); kb_flips.add(el); near.push([el, sgn]) }
+    const T = 0.52
+    let t = 0, ph = 0
+    while (t < T) {
+      const dt = yield
+      if (!dt) continue
+      t = Math.min(T, t + dt)
+      const u = t / T, e = u * u * (0.4 + 0.6 * u) // ease-in: load builds slowly, then hard
+      ph += dt * (36 + 110 * e)
+      const off = parts.map((o, i) => { const j = Math.sin(ph * (1 + i * 0.11) + i * 1.9) * 1.7 * e; return { x: o.p.d.x * 9 * e - o.p.d.y * j, y: o.p.d.y * 9 * e + o.p.d.x * j } })
+      parts.forEach((o, i) => {
+        const d = o.p.d
+        o.strip.style.transform = `translate3d(${(r.x + off[i].x).toFixed(1)}px, ${(r.y + off[i].y).toFixed(1)}px, 0) rotate(${(o.p.q * 2.6 * e).toFixed(2)}deg) skewY(${(d.y * d.x * -5 * e).toFixed(2)}deg) scale(${(1 + 0.05 * e * Math.abs(d.x)).toFixed(4)}, ${(1 + 0.05 * e * Math.abs(d.y)).toFixed(4)})`
+        const h = helpers[i]
+        h.x = stand[i].x + off[i].x * 1.25; h.y = stand[i].y + off[i].y * 1.25
+        h.rig.leanT = d.x * (8 + 16 * e); h.rig.crouch = -0.06 - 0.14 * e
+      })
+      fx.forEach((el, j) => { const a = off[j], b = off[j + 1]; el.style.opacity = (e ** 1.4).toFixed(3); el.style.transform = `translate3d(${(r.x + (j + 1) * r.w / n + (a.x + b.x) / 2 - 8).toFixed(1)}px, ${(r.y + (a.y + b.y) / 2).toFixed(1)}px, 0) scaleX(${(0.6 + 1.4 * e).toFixed(3)})` })
+      f.rig.leanT = Math.sin(ph * 0.5) * 3 * e; f.rig.crouch = -0.12 * e
+      for (const [el, sgn] of near) { (el._f ??= { x: kb_sp(), y: kb_sp(), k: 260, c: 30 }).y.t = sgn * 6 * e; kb_flips.add(el) }
+    }
+    // 3. snap: hit-stop, flash along the seams, tear; shards fly with gravity, pullers recoil
+    kb_stop = 0.05
+    yield* kb_wait(0.05)
+    torn = true
+    for (const el of fx) { const tr = el.style.transform; el.animate([{ opacity: 1, transform: tr + ' scaleX(2.6)' }, { opacity: 0, transform: tr + ' scaleX(6) scaleY(1.15)' }], { duration: 300, easing: 'cubic-bezier(.1,.8,.3,1)', fill: 'forwards' }) }
+    kb_fx('kb-boom', r.x + r.w / 2, r.y + r.h / 2, [{ transform: 'translate(-50%,-50%) scale(.35)', opacity: 0.85 }, { transform: 'translate(-50%,-50%) scale(1.6)', opacity: 0 }], 380, `width:${r.w}px;height:${r.h * 1.8}px`)
+    for (let j = 1; j < n; j++) for (let k = 0; k < 6; k++) { const s = rng() < 0.5 ? -1 : 1; kb_shard(r.x + j * r.w / n, r.y + r.h * (0.1 + 0.8 * rng()), s * (90 + rng() * 260), -(140 + rng() * 320), (rng() * 2 - 1) * 900) }
+    for (const [el, sgn] of near) { el._f ??= { x: kb_sp(), y: kb_sp() }; el._f.y.t = 0; el._f.y.v = -sgn * 280; Object.assign(el._f, { k: 230, c: 8.5 }); kb_flips.add(el) } // shockwave, then a damped wobble
+    // the sub cards take their slots (dashed until their piece lands); the request reforms as a compact parent card
+    for (const id of job.ids) kb_hide.delete(id)
+    for (const id of [job.srcId, ...job.ids]) { const x = kb_tasks.get(id); if (x) kb_shown.set(id, kb_st(x)) }
+    src.classList.remove('kb-hold')
+    kb_render(true)
+    for (const o of parts) { o.sub = kb_cards.get(o.t.id); o.sub?.classList.add('kb-hold') }
+    src.animate([{ opacity: 0, transform: 'scale(.9)' }, { opacity: 1, transform: 'scale(1.03)', offset: 0.6 }, { opacity: 1, transform: 'none' }], { duration: 560, delay: 300, easing: 'cubic-bezier(.3,1.2,.5,1)', fill: 'backwards' })
+    const fly = function* (o, i) { // 4. each piece is flung out, morphs into its sub card and springs (underdamped) into the slot
+      if (!o.sub?.isConnected) return
+      const s0 = kb_rect(o.sub), c = o.sub.cloneNode(true), d = o.p.d
+      c.classList.remove('kb-hold'); c.classList.add('kb-clone', 'kb-piece'); c.querySelector('.kb-who')?.replaceChildren() // no duplicate SVG ids mid-flight for (const a of ['tabindex', 'role', 'title']) c.removeAttribute(a)
+      c.style.width = s0.w + 'px'; c.style.transformOrigin = '50% 50%'; c.style.opacity = '0.001'; c.style.zIndex = String(6 + i)
+      kb_q$('#kb .kb-fly').append(c); o.card = c
+      o.x.v = d.x * (420 + rng() * 220); o.y.v = d.y * (420 + rng() * 220) - 160; o.r.v = (rng() * 2 - 1) * 380 + o.p.q * 300
+      o.sx.x = r.w / n / s0.w; o.sy.x = r.h / s0.h; o.sy.v = -3
+      let t = 0
+      while (t < 1.8) {
+        const dt = yield
+        if (!dt) continue
+        t += dt
+        const tg = kb_rect(o.sub)
+        o.x.t = tg.x + tg.w / 2; o.y.t = tg.y + tg.h / 2
+        kb_step(o.x, 140, 12, dt); kb_step(o.y, 140, 12, dt); kb_step(o.r, 170, 9, dt); kb_step(o.sx, 300, 9.5, dt); kb_step(o.sy, 300, 9.5, dt)
+        const m = kb_clamp((t - 0.06) / 0.16, 0, 1)
+        o.strip.style.opacity = (1 - m).toFixed(3)
+        o.strip.style.transform = `translate3d(${(r.x + o.x.x - o.p.c.x).toFixed(1)}px, ${(r.y + o.y.x - o.p.c.y).toFixed(1)}px, 0) rotate(${o.r.x.toFixed(2)}deg)`
+        c.style.opacity = Math.max(0.001, m).toFixed(3)
+        c.style.transform = `translate3d(${(o.x.x - s0.w / 2).toFixed(1)}px, ${(o.y.x - tg.h / 2).toFixed(1)}px, 0) rotate(${o.r.x.toFixed(2)}deg) scale(${o.sx.x.toFixed(4)}, ${o.sy.x.toFixed(4)})`
+        if (t > 0.45 && Math.hypot(o.x.x - o.x.t, o.y.x - o.y.t) < 1.2 && Math.abs(o.x.v) + Math.abs(o.y.v) < 40 && Math.abs(o.r.x) < 0.6 && Math.abs(o.sx.x - 1) < 0.01) break
+      }
+      c.remove(); o.strip.remove(); o.card = null; o.done = true
+      o.sub.classList.remove('kb-hold', 'kb-landed'); void o.sub.offsetWidth; o.sub.classList.add('kb-landed')
+    }
+    const crew = function* (h, i) { // recoil (skid or bum landing), ride the new card with its tool, then pop back into the agent
+      const o = parts[i], d = o.p.d, dir = Math.sign(d.x) || 1, sp = h.sp
+      h.rig.crouch = 0; h.rig.leanT = -dir * 12; h.rig.tilt.v += dir * 260
+      const back = { x: h.x + d.x * 34 + dir * 6, y: h.y + Math.max(-14, d.y * 26) }
+      const imp = yield* kb_hop(h, () => back, { h: 10 + rng() * 10, dur: 0.17 / sp, ease: (u) => 1 - (1 - u) ** 3, sTo: () => hs })
+      kb_land(h, imp * 0.8, dir)
+      if (rng() < 0.5) { h.rig.crouch = -0.3; h.rig.tilt.v -= dir * 320; yield* kb_wait(0.2); h.rig.crouch = 0; h.rig.sq.v += 3.4 } // plop on its bum, bounce up
+      else { // skid
+        const sx = h.x, dur = 0.22 / sp
+        let t = 0
+        while (t < dur) { const dt = yield; if (!dt) continue; t = Math.min(dur, t + dt); h.x = sx + dir * 22 * (1 - (1 - t / dur) ** 2.4); if (rng() < 0.5) kb_streak(h.x, h.y, dir, h.s * 2, 1 - t / dur) }
+        h.rig.wob.v += dir * 160
+      }
+      h.rig.leanT = 0
+      yield* kb_wait(0.05 + rng() * 0.08)
+      if (!o.sub?.isConnected) return
+      const spot = () => kb_spot(o.sub)
+      yield* kb_leg(h, spot, rng() < 0.5 ? 'chill' : 'calm', rng, () => spot().s * 0.9)
+      h.rig.state = 'working'; h.rig.work = kb_KIND[o.t.kind] ? o.t.kind : 'code'
+      let t = 0
+      while (t < 1.0) { const dt = yield; t += dt; const p = spot(); h.x = p.x; h.y = p.y; h.s = p.s * 0.9 }
+      h.rig.state = 'done'; h.rig.mood = 'happy'
+      const imp2 = yield* kb_hop(h, () => ({ x: f.x, y: f.y - f.s * 50 }), { h: 40 + rng() * 30, dur: 0.34 / sp, ease: kb_easeIO, sTo: () => 0.04 })
+      f.rig.sq.v -= 2 + imp2 * 0.3; f.rig.wob.v += dir * 90
+      h.el.remove(); kb_flyers.delete(h); helpers[i] = null
+    }
+    const boss2 = function* () { // the agent is tossed up by the snap, then lands on the reformed request card
+      f.rig.mood = 'happy'; f.rig.sq.v += 4
+      kb_land(f, yield* kb_hop(f, () => kb_spot(src), { h: 46, dur: 0.42 / f.sp, ease: kb_easeIO, spin: rng() < 0.5 ? 360 : -360, sTo: () => kb_spot(src).s }), 0)
+      f.rig.mood = null
+      let t = 0
+      while (helpers.some(Boolean) && t < 4) { const dt = yield; t += dt; const p = kb_spot(src); f.x = p.x; f.y = p.y }
+    }
+    yield* kb_all([...parts.map(fly), ...helpers.map(crew), boss2()])
+    // 5. home
+    yield* kb_leg(f, home, kb_pickStyle(L, rng), rng, () => kb_DW / kb_FB)
+    yield* kb_wait(0.04)
+  } finally {
+    for (const o of parts) { o.strip.remove(); o.card?.remove(); o.sub?.classList.remove('kb-hold') }
+    for (const h of helpers) if (h) { h.el.remove(); kb_flyers.delete(h) }
+    for (const el of fx) el.remove()
+    for (const [el] of near) if (el._f) { el._f.y.t = 0; el._f.k = el._f.c = undefined }
+    src?.classList.remove('kb-hold')
+    for (const id of job.ids) kb_hide.delete(id)
+    if (!torn) for (const id of [job.srcId, ...job.ids]) { const x = kb_tasks.get(id); if (x) kb_shown.set(id, kb_st(x)) }
+    for (const id of [job.srcId, ...job.ids]) kb_busy.delete(id)
+    if (f) { kb_copyRig(f.rig, dock.rig); f.el.remove(); kb_flyers.delete(f) }
+    if (dock) { dock.rig.away = false; dock.slot.classList.remove('kb-away'); dock.rig.last = '' }
+    kb_diffSoon = true
   }
 }
 
@@ -668,14 +988,16 @@ function kb_loop(now) {
     if (now - kb_tick > 20000) { kb_tick = now; kb_render(false) } // relative times
     for (const [root, g] of kb_run) if (g.next(dt).done) { kb_run.delete(root); kb_pump(root) }
     if (kb_diffSoon) { kb_diffSoon = false; kb_diff() }
+    const dtF = kb_stop > 0 ? 0 : dt // hit-stop freezes mascots and card springs for a couple of frames
+    kb_stop -= dt
     for (const s of kb_slots.values()) if (!s.rig.away) kb_rigTick(s.rig, dt)
-    for (const f of kb_flyers) { kb_rigTick(f.rig, dt); f.el.style.transform = `translate3d(${(f.x - kb_FX).toFixed(1)}px, ${(f.y - kb_FY).toFixed(1)}px, 0)` }
+    for (const f of kb_flyers) { kb_rigTick(f.rig, dtF); f.el.style.transform = `translate3d(${(f.x - 64).toFixed(1)}px, ${(f.y - 120).toFixed(1)}px, 0) scale(${f.s.toFixed(4)})` }
     for (const o of kb_clones) kb_cloneTick(o, dt)
     for (const el of kb_flips) {
       const s = el._f
       if (!s) { kb_flips.delete(el); continue }
-      kb_step(s.x, 300, 29, dt); kb_step(s.y, 300, 29, dt)
-      if (Math.abs(s.x.x) + Math.abs(s.y.x) < 0.3 && Math.abs(s.x.v) + Math.abs(s.y.v) < 4) { el._f = null; el.style.transform = ''; kb_flips.delete(el) }
+      kb_step(s.x, s.k ?? 300, s.c ?? 29, dtF); kb_step(s.y, s.k ?? 300, s.c ?? 29, dtF)
+      if (!s.x.t && !s.y.t && Math.abs(s.x.x) + Math.abs(s.y.x) < 0.3 && Math.abs(s.x.v) + Math.abs(s.y.v) < 4) { el._f = null; el.style.transform = ''; kb_flips.delete(el) }
       else el.style.transform = `translate3d(${s.x.x.toFixed(1)}px, ${s.y.x.toFixed(1)}px, 0)`
     }
   } catch (e) { console.warn('kanban:', e) }
@@ -717,6 +1039,8 @@ function kb_init() {
   sep.className = 'sep kb-sep'
   name.after(sep, seg)
   seg.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) kb_setView(b.dataset.v) })
+  kb_q$('.kb-logo', root).innerHTML = kb_ico('bot', 20)
+  for (const [s, ic] of [['todo', 'chat'], ['doing', 'bolt'], ['done', 'checkc']]) kb_q$(`.kb-col[data-s="${s}"] .kb-col-ico`, root).innerHTML = kb_ico(ic, 15)
   // cards: click / Enter / Space expands details (FLIP keeps the column smooth)
   const toggle = (el) => {
     const id = el.dataset.id
@@ -733,10 +1057,11 @@ function kb_init() {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(el) }
     else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); (e.key === 'ArrowDown' ? el.nextElementSibling : el.previousElementSibling)?.focus() }
   })
-  const dock = kb_q$('.kb-dock-list', root)
-  dock.addEventListener('click', (e) => { const s = e.target.closest('.kb-agent'); if (s) kb_toggleFilter(s.dataset.id) })
-  dock.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { dock.scrollLeft += e.deltaY; e.preventDefault() } }, { passive: false })
-  kb_q$('.kb-toolbar', root).addEventListener('click', (e) => { if (e.target.closest('.kb-clear')) kb_setFilter(null) })
+  const side = kb_q$('.kb-side', root)
+  side.addEventListener('click', (e) => {
+    if (e.target.closest('.kb-clear')) return kb_setFilter(null)
+    const s = e.target.closest('.kb-agent'); if (s) kb_toggleFilter(s.dataset.id)
+  })
   // the floating #bar can wrap to several rows: keep the board right under it
   const bar = kb_q$('#bar'), fit = () => root.style.setProperty('--kb-top', Math.round(bar.getBoundingClientRect().bottom + 10) + 'px')
   new ResizeObserver(fit).observe(bar); fit()

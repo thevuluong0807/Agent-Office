@@ -60,7 +60,7 @@ export function buildTasks(prevTasks, agents, prompts = {}, queues = {}, now = D
         id: `t:${hash(a.id + '\u0000' + src)}:${i}`, key: k, title: clip(p.title, 90) ?? 'Yêu cầu', desc: clip(p.desc !== p.title ? p.desc : null, 280),
         status, kind: extra.sub && kindOf(p.title) === 'chat' ? 'code' : kindOf(p.desc ?? p.title), priority: priorityOf(text), agent: a.id, agentLabel: a.title ?? null, agentType: a.agentType ?? null,
         workspace: a.workspace ?? null, wsId: a.wsId ?? null, parentKey: parts.length > 1 || extra.parentKey ? parentKey : null,
-        ...(extra.sub && { sub: true }), src, created: now, started: status === 'doing' ? now : null, finished: null, outcome: null
+        ...(extra.sub && { sub: true, from: extra.from ?? null }), src, created: now, started: status === 'doing' ? now : null, finished: null, outcome: null
       })
     })
     changed = true
@@ -79,7 +79,7 @@ export function buildTasks(prevTasks, agents, prompts = {}, queues = {}, now = D
       let t = tasks.find((x) => x.agent === a.id && x.src === src && x.status !== 'done')
       if (!t && a.state === 'working' && !tasks.some((x) => x.agent === a.id && x.src === src && x.created >= (a.since ?? now) - 1000)) {
         const pk = open(a.parent).find((x) => x.status === 'doing')
-        add(a, a.title, 'doing', src, { sub: true, parentKey: pk?.parentKey ?? pk?.key ?? null })
+        add(a, a.title, 'doing', src, { sub: true, parentKey: pk?.parentKey ?? pk?.key ?? null, from: pk?.key ?? null })
       } else if (t && a.state !== 'working') move(t, 'done', 'ok')
       continue
     }

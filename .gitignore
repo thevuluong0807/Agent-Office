@@ -20,3 +20,5 @@ src/assets/default-bubbles.json
 node_modules/
 # plugin page images (icon, cover, screenshots) ship with the plugin
 !images/*
+# user reference screenshots dropped into images/: never commit
+images/Screenshot*

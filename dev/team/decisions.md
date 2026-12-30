@@ -180,3 +180,5 @@
 [17:23] [Orches] ANSWER → Animation (REQ 17:10): 'fridge' thêm vào DYNAMIC (engine.mjs) → cánh tủ lạnh không còn bị gộp tĩnh.
 [2026-12-30] [Orches] DECISION: vòng 1.0 Kanban — hợp đồng L0 ở dev/KANBAN.md; worker (Orches) sinh live.tasks, Kanban agent làm giao diện chỉ đọc. Fixture dev/kanban.office.json.
 [2026-12-30] [Orches] DECISION: app desktop/ (Electron, khay hệ thống) dùng lại editor/index.html qua preload window.orca; worker gọi thẳng socket runtime Orca (orca-runtime.json) thay CLI, CLI chỉ dự phòng.
+[2026-12-30] [Orches] DECISION: live.tasks thêm optional 'from' cho thẻ sub (thẻ yêu cầu gốc). Tách song song = các sub cùng from + cùng created (cùng lượt quét).
+[15:07] [Kanban] DECISION: split burst dùng `from` + created ≤4 s; sub thẻ bị ẩn tới lúc đứt; nhóm/huy hiệu tính `from` như parentKey. Chi tiết kanban.md › Vòng 1.2.

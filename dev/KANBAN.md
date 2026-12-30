@@ -16,6 +16,7 @@ Mảng, cũ → mới, worker giữ TOÀN BỘ lịch sử (kể cả khi CLI đ
   workspace: string | null, wsId: string | null,
   parentKey: 'AO-41' | null  (task tách từ cùng một yêu cầu: chung parentKey = key của task đầu),
   sub: true | undefined       (task do subagent làm: agent = id subagent `pane#sub`),
+  from: 'AO-40' | null        (vòng 1.1, chỉ khi sub: thẻ yêu cầu mà nó tách ra; các sub cùng `from` + cùng `created` = tách song song cùng lúc),
   created: ms, started: ms | null, finished: ms | null, outcome: 'ok' | 'cancel' | null }
 ```
 Chuyển trạng thái chỉ đi tới: todo → doing → done (có thể todo → done khi bị huỷ, outcome 'cancel').
