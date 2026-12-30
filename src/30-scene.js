@@ -208,8 +208,10 @@ function ft_noteFrame(ms, gap) {
 function ft_compileLine() { const c = O3D.compileStats(); return `compile cảnh ${c.scene} · nhân vật ${c.rigOk} xong / ${c.rigTimeout} timeout / ${c.rigErr} lỗi · dựng rig tối đa ${c.maxBuilds} lần/id` }
 
 function draw(t) {
+  const cap = window.AO_FPS && (document.hasFocus() ? window.AO_FPS : 8) // desktop app: frame cap saves GPU, 8 fps while another window has focus
+  if (cap && ft_perf.t && t - ft_perf.t < 1000 / cap - 2) return void requestAnimationFrame(draw)
   const a = performance.now()
-  try { ft_draw(t) } catch (e) {
+  try { if (typeof kb_active !== 'function' || !kb_active()) ft_draw(t) } catch (e) { // Kanban view: 3D paused
     g = ft_mainG
     if (!ft_drawErr) { ft_drawErr = true; setStatus('Lỗi: ' + (e?.message ?? e)); console.error(e) }
   }

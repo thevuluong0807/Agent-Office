@@ -1,0 +1,412 @@
+{
+ "agenticOffice": 1,
+ "config": {
+  "name": "Test",
+  "members": [
+   "t0:l0",
+   "t1:l1",
+   "t2:l2",
+   "t3:l3",
+   "t4:l4",
+   "t5:l5",
+   "t6:l6",
+   "t7:l7",
+   "t8:l8",
+   "t9:l9",
+   "t10:l10"
+  ],
+  "theme": {},
+  "mascot": {
+   "t0:l0": {
+    "species": "smugcat"
+   },
+   "t1:l1": {
+    "species": "screamcat"
+   },
+   "t2:l2": {
+    "species": "dog"
+   },
+   "t3:l3": {
+    "species": "bear"
+   },
+   "t4:l4": {
+    "species": "frog"
+   },
+   "t5:l5": {
+    "species": "robot"
+   },
+   "t6:l6": {
+    "species": "mochi"
+   },
+   "t7:l7": {
+    "species": "pig"
+   },
+   "t8:l8": {
+    "species": "beaver"
+   },
+   "t9:l9": {
+    "species": "chihuahua"
+   },
+   "t10:l10": {
+    "species": "blob"
+   }
+  },
+  "ui": {
+   "view": "kanban"
+  }
+ },
+ "live": {
+  "agents": [
+   {
+    "id": "t0:l0",
+    "title": "Agent 1",
+    "workspace": "Alpha",
+    "wsId": "ws0",
+    "state": "done",
+    "agentType": "claude",
+    "since": null
+   },
+   {
+    "id": "t1:l1",
+    "title": "Agent 2",
+    "workspace": "Alpha",
+    "wsId": "ws0",
+    "state": "done",
+    "agentType": "claude",
+    "since": null
+   },
+   {
+    "id": "t2:l2",
+    "title": "Agent 3",
+    "workspace": "Beta",
+    "wsId": "ws1",
+    "state": "done",
+    "agentType": "claude",
+    "since": null
+   },
+   {
+    "id": "t3:l3",
+    "title": "Agent 4",
+    "workspace": "Beta",
+    "wsId": "ws1",
+    "state": "done",
+    "agentType": "claude",
+    "since": null
+   },
+   {
+    "id": "t4:l4",
+    "title": "Agent 5",
+    "workspace": "Gamma",
+    "wsId": "ws2",
+    "state": "done",
+    "agentType": "claude",
+    "since": null
+   },
+   {
+    "id": "t5:l5",
+    "title": "Agent 6",
+    "workspace": "Gamma",
+    "wsId": "ws2",
+    "state": "done",
+    "agentType": "claude",
+    "since": null
+   },
+   {
+    "id": "t6:l6",
+    "title": "Agent 7",
+    "workspace": "Delta",
+    "wsId": "ws3",
+    "state": "done",
+    "agentType": "claude",
+    "since": null
+   },
+   {
+    "id": "t7:l7",
+    "title": "Agent 8",
+    "workspace": "Epsilon",
+    "wsId": "ws4",
+    "state": "done",
+    "agentType": "claude",
+    "since": null
+   },
+   {
+    "id": "t8:l8",
+    "title": "Agent 9",
+    "workspace": "Zeta",
+    "wsId": "ws5",
+    "state": "done",
+    "agentType": "claude",
+    "since": null
+   },
+   {
+    "id": "t9:l9",
+    "title": "Agent 10",
+    "workspace": "Eta",
+    "wsId": "ws6",
+    "state": "done",
+    "agentType": "claude",
+    "since": null
+   },
+   {
+    "id": "t10:l10",
+    "title": "Agent 11",
+    "workspace": "Theta",
+    "wsId": "ws7",
+    "state": "done",
+    "agentType": "claude",
+    "since": null
+   }
+  ],
+  "messages": [],
+  "updatedAt": 1796198097315,
+  "tasks": [
+   {
+    "id": "syn-1",
+    "key": "AO-1",
+    "title": "Sửa lỗi zoom mất hình ở góc phòng họp",
+    "desc": "Camera near/far phải bao cả sàn, không chỉ khung bàn.",
+    "status": "done",
+    "kind": "fix",
+    "priority": "high",
+    "agent": "t0:l0",
+    "agentLabel": "Agent 1",
+    "agentType": "claude",
+    "workspace": "Alpha",
+    "wsId": "ws0",
+    "parentKey": null,
+    "created": 1798595976484,
+    "started": 1798596006484,
+    "finished": 1798596276484,
+    "outcome": "ok"
+   },
+   {
+    "id": "syn-2",
+    "key": "AO-2",
+    "title": "Viết test cho buildLive",
+    "desc": "Tab CLI mới phải hiện ngay trong danh sách.",
+    "status": "done",
+    "kind": "test",
+    "priority": "normal",
+    "agent": "t1:l1",
+    "agentLabel": "Agent 2",
+    "agentType": "claude",
+    "workspace": "Alpha",
+    "wsId": "ws0",
+    "parentKey": null,
+    "created": 1798598976484,
+    "started": 1798599006484,
+    "finished": 1798599276484,
+    "outcome": "ok"
+   },
+   {
+    "id": "syn-3",
+    "key": "AO-3",
+    "title": "Thiết kế lại mascot mèo",
+    "desc": "Đầu liền thân, mặt áp sát.",
+    "status": "done",
+    "kind": "ui",
+    "priority": "normal",
+    "agent": "t2:l2",
+    "agentLabel": "Agent 3",
+    "agentType": "claude",
+    "workspace": "Beta",
+    "wsId": "ws1",
+    "parentKey": null,
+    "created": 1798601976484,
+    "started": 1798602006484,
+    "finished": 1798602276484,
+    "outcome": "ok"
+   },
+   {
+    "id": "syn-4",
+    "key": "AO-4",
+    "title": "Thêm hoạt cảnh gọi điện",
+    "desc": "Hai bên áp điện thoại, thay nhau nói.",
+    "status": "done",
+    "kind": "ui",
+    "priority": "normal",
+    "agent": "t2:l2",
+    "agentLabel": "Agent 3",
+    "agentType": "claude",
+    "workspace": "Beta",
+    "wsId": "ws1",
+    "parentKey": "AO-3",
+    "created": 1798601976484,
+    "started": 1798602006484,
+    "finished": 1798602276484,
+    "outcome": "ok"
+   },
+   {
+    "id": "syn-5",
+    "key": "AO-5",
+    "title": "Thêm chế độ xem Kanban",
+    "desc": "Ba cột To-do / In-progress / Done, thẻ kiểu Jira.",
+    "status": "doing",
+    "kind": "ui",
+    "priority": "high",
+    "agent": "t0:l0",
+    "agentLabel": "Agent 1",
+    "agentType": "claude",
+    "workspace": "Alpha",
+    "wsId": "ws0",
+    "parentKey": null,
+    "created": 1798613256484,
+    "started": 1798613286484,
+    "finished": null,
+    "outcome": null
+   },
+   {
+    "id": "syn-6",
+    "key": "AO-6",
+    "title": "Worker sinh task từ prompt",
+    "desc": "Tách yêu cầu nhiều đầu việc thành nhiều thẻ.",
+    "status": "doing",
+    "kind": "code",
+    "priority": "normal",
+    "agent": "t0:l0",
+    "agentLabel": "Agent 1",
+    "agentType": "claude",
+    "workspace": "Alpha",
+    "wsId": "ws0",
+    "parentKey": "AO-5",
+    "created": 1798613256484,
+    "started": 1798613286484,
+    "finished": null,
+    "outcome": null
+   },
+   {
+    "id": "syn-7",
+    "key": "AO-7",
+    "title": "Tra cứu hàng đợi tin nhắn Claude Code",
+    "desc": "Đọc queue-operation trong transcript.",
+    "status": "doing",
+    "kind": "research",
+    "priority": "normal",
+    "agent": "t3:l3",
+    "agentLabel": "Agent 4",
+    "agentType": "claude",
+    "workspace": "Beta",
+    "wsId": "ws1",
+    "parentKey": null,
+    "created": 1798613496484,
+    "started": 1798613526484,
+    "finished": null,
+    "outcome": null
+   },
+   {
+    "id": "syn-8",
+    "key": "AO-8",
+    "title": "Cập nhật README phần cài đặt",
+    "desc": "Ghi rõ bước Add path tới dist/.",
+    "status": "todo",
+    "kind": "docs",
+    "priority": "low",
+    "agent": "t1:l1",
+    "agentLabel": "Agent 2",
+    "agentType": "claude",
+    "workspace": "Alpha",
+    "wsId": "ws0",
+    "parentKey": null,
+    "created": 1798613796484,
+    "started": null,
+    "finished": null,
+    "outcome": null
+   },
+   {
+    "id": "syn-9",
+    "key": "AO-9",
+    "title": "Đóng gói bản 1.0",
+    "desc": "pack.mjs + kiểm tra kích thước.",
+    "status": "todo",
+    "kind": "ops",
+    "priority": "normal",
+    "agent": "t4:l4",
+    "agentLabel": "Agent 5",
+    "agentType": "claude",
+    "workspace": "Gamma",
+    "wsId": "ws2",
+    "parentKey": null,
+    "created": 1798613856484,
+    "started": null,
+    "finished": null,
+    "outcome": null
+   },
+   {
+    "id": "syn-10",
+    "key": "AO-10",
+    "title": "Hỏi lại về màu thẻ",
+    "desc": "",
+    "status": "todo",
+    "kind": "chat",
+    "priority": "normal",
+    "agent": "t3:l3",
+    "agentLabel": "Agent 4",
+    "agentType": "claude",
+    "workspace": "Beta",
+    "wsId": "ws1",
+    "parentKey": null,
+    "created": 1798613916484,
+    "started": null,
+    "finished": null,
+    "outcome": null
+   },
+   {
+    "agentType": "claude",
+    "outcome": "ok",
+    "parentKey": null,
+    "id": "syn-11",
+    "key": "AO-11",
+    "title": "Dọn cấu hình build cũ",
+    "desc": "Xoá các cờ esbuild không còn dùng.",
+    "status": "done",
+    "kind": "ops",
+    "priority": "low",
+    "agent": "t11:l11",
+    "agentLabel": "Agent cũ",
+    "workspace": "Alpha",
+    "wsId": "ws0",
+    "created": 1798588776484,
+    "started": 1798588876484,
+    "finished": 1798589076484
+   },
+   {
+    "agentType": "claude",
+    "outcome": null,
+    "parentKey": "AO-7",
+    "id": "syn-12",
+    "key": "AO-12",
+    "title": "Đọc tài liệu định dạng transcript",
+    "desc": "Subagent tra trường queue-operation.",
+    "status": "doing",
+    "kind": "research",
+    "priority": "normal",
+    "agent": "t3:l3#sub1",
+    "agentLabel": "Agent 4",
+    "workspace": "Beta",
+    "wsId": "ws1",
+    "sub": true,
+    "created": 1798613496484,
+    "started": 1798613526484
+   },
+   {
+    "agentType": "claude",
+    "outcome": "cancel",
+    "parentKey": null,
+    "id": "syn-13",
+    "key": "AO-13",
+    "title": "Đổi màu nền thẻ sang xanh",
+    "desc": "Người dùng huỷ yêu cầu.",
+    "status": "done",
+    "kind": "ui",
+    "priority": "normal",
+    "agent": "t2:l2",
+    "agentLabel": "Agent 3",
+    "workspace": "Beta",
+    "wsId": "ws1",
+    "created": 1798592376484,
+    "started": null,
+    "finished": 1798592476484
+   }
+  ]
+ }
+}

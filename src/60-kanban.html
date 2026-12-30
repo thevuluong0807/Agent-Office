@@ -1,0 +1,36 @@
+<!-- Chủ sở hữu: Kanban-Agent. Chế độ xem Kanban (dev/KANBAN.md); nội dung do src/60-kanban.js dựng. -->
+<div id="kb" hidden>
+  <section class="kb-dock" aria-label="Đội agent">
+    <div class="kb-dock-h">
+      <div class="kb-eyebrow">Đội agent</div>
+      <div class="kb-dock-n"></div>
+      <div class="kb-dock-sum"></div>
+    </div>
+    <div class="kb-dock-list" role="group" aria-label="Lọc theo CLI: bấm mascot để chọn"></div>
+  </section>
+  <div class="kb-toolbar">
+    <h2 class="kb-h">Bảng công việc</h2>
+    <span class="kb-total"></span>
+    <span class="kb-grow"></span>
+    <span class="kb-filter" aria-live="polite"></span>
+  </div>
+  <div class="kb-board">
+    <section class="kb-col" data-s="todo" aria-label="To-do">
+      <header class="kb-col-h"><i class="kb-dot"></i><h3>To-do</h3><span class="kb-count">0</span><p>Yêu cầu đang xếp hàng</p></header>
+      <div class="kb-list" role="list"></div>
+      <div class="kb-empty" hidden><svg width="44" height="44" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="7" width="30" height="36" rx="5" stroke-dasharray="4 4"/><path d="M17 18h14M17 25h10M17 32h6"/></svg><b>Hàng đợi trống</b><span>Yêu cầu mới từ các CLI sẽ xuất hiện ở đây</span></div>
+    </section>
+    <section class="kb-col" data-s="doing" aria-label="In-progress">
+      <header class="kb-col-h"><i class="kb-dot"></i><h3>In-progress</h3><span class="kb-count">0</span><p>Agent đang xử lý</p></header>
+      <div class="kb-list" role="list"></div>
+      <div class="kb-empty" hidden><svg width="44" height="44" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="15" stroke-dasharray="4 4"/><path d="M24 15v9l6 4"/></svg><b>Chưa có việc đang làm</b><span>Mascot sẽ kéo thẻ sang đây khi bắt đầu</span></div>
+    </section>
+    <section class="kb-col" data-s="done" aria-label="Done">
+      <header class="kb-col-h"><i class="kb-dot"></i><h3>Done</h3><span class="kb-count">0</span><p>Toàn bộ lịch sử</p></header>
+      <div class="kb-list" role="list"></div>
+      <div class="kb-empty" hidden><svg width="44" height="44" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="15" stroke-dasharray="4 4"/><path d="M17 24.5l5 5 9-10"/></svg><b>Chưa có việc hoàn tất</b><span>Thẻ xong được giữ lại kể cả khi CLI đã đóng</span></div>
+      <button class="kb-more btn" hidden></button>
+    </section>
+  </div>
+  <div class="kb-fly" aria-hidden="true"></div>
+</div>

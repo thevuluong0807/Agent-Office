@@ -5,4 +5,5 @@ ft_initUI()
 ft_initScene()
 if (typeof sfxBind === 'function') sfxBind() // Animation: nút #sound
 window.orca.document.onDidChange(onDocument)
+if (typeof kb_init === 'function') kb_init() // Kanban (src/60-kanban.js)
 requestAnimationFrame(draw)

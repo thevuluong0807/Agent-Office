@@ -1,7 +1,8 @@
-# STATE — vòng 0.9 (mèo + hoạt cảnh xã hội) — mỗi agent chỉ sửa dòng của mình
+# STATE — vòng 1.0 (Kanban) — mỗi agent chỉ sửa dòng của mình
 
 | Vai | Trạng thái | Mốc hiện tại | File sở hữu |
 |---|---|---|---|
 | Orches | doing | giao việc vòng 0.9 | dev/team/decisions.md, worker.mjs, src/40-layout.js, src3d/engine.mjs |
 | Design | done | vòng 0.9 handoff (design.md) | src/25-mascot.js, src3d/mascot.mjs, src3d/faces.mjs, src3d/materials.mjs, src3d/furniture.mjs |
 | Animation | done | vòng 0.9: T1 (không thấy khác biệt robot/thú, REQ tủ lạnh), T3 chống kẹt, T2 hoạt cảnh xã hội + giao việc — xem Handoff vòng 0.9 | src/35-anim.js, src/37-sfx.js, src3d/rig.mjs, src3d/fx3d.mjs |
+| Kanban | done | vòng 1.0 handoff (kanban.md): view Kanban + dock mascot + chuyến nhảy, đã kiểm 2 theme, 700 px, 1 513 thẻ | src/60-kanban.js, src/60-kanban.css, src/60-kanban.html, dev/team/kanban.md |

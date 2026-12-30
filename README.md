@@ -63,6 +63,22 @@ Phát triển: `node build.mjs` cần esbuild (trong `node_modules` của dự �
 - Nhiều phòng: ghép, tách, chia theo workspace. Chế độ Sắp xếp kéo thả 13 loại đồ đạc. Ảnh logo, tranh và ảnh đại diện (chọn file, dán hoặc kéo thả).
 - Zoom/pan, lọc trạng thái, ánh sáng ngày/đêm.
 
+## App chạy riêng (desktop/)
+
+Cùng giao diện văn phòng 3D + Kanban, chạy ngoài Orca, ẩn vào khay hệ thống. Thấy agent từ:
+- Orca (nếu đang chạy): nói chuyện thẳng với socket runtime của Orca, không gọi CLI;
+- Claude Code ở **bất kỳ terminal nào**: đọc phiên trong `~/.claude/projects` (chỉ đọc, chỉ phần cuối file).
+
+```
+node build.mjs          # tạo editor/index.html
+cd desktop && npm i     # một lần (Electron)
+npm start               # hoặc: npm start -- --hidden (chỉ hiện biểu tượng khay)
+```
+- Ctrl+Alt+O hoặc bấm biểu tượng khay: hiện / ẩn. Đóng cửa sổ = ẩn, app vẫn chạy nền.
+- Menu khay: luôn nổi trên cùng, tiết kiệm (3D 20 fps), chạy cùng hệ thống, thoát.
+- Dữ liệu (cấu hình + lịch sử task) ở `~/.config/agentic-office-desktop/office.json`.
+- Tiết kiệm: ẩn 1 phút thì giải phóng cửa sổ; quét 8 s khi ẩn / 2 s khi hiện; 3D tối đa 30 fps, 8 fps khi cửa sổ khác đang được chọn; chế độ Kanban dừng hẳn 3D.
+
 ## Phát triển
 
 Mã nguồn ở `src/`. Chạy `node build.mjs` để ghép thành `editor/index.html` (Orca chỉ cho JS inline). Chạy `node dev/shot.mjs <tên> <fixture>` để chụp thử. Quy trình đội sub-agent xem `dev/team/README.md`; kế hoạch và hợp đồng giữa các module xem `dev/PLAN.md`. Fixture đặt đuôi `.office.json` để worker không ghi đè.

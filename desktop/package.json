@@ -1,0 +1,11 @@
+{
+  "name": "agentic-office-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Agentic Office chạy riêng: văn phòng 3D + Kanban cho các agent CLI (Orca, terminal thường)",
+  "main": "main.mjs",
+  "type": "module",
+  "scripts": { "start": "electron .", "dev": "electron . --show" },
+  "devDependencies": { "electron": "^33.0.0" },
+  "license": "MIT"
+}

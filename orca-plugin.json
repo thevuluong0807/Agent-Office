@@ -3,7 +3,7 @@
   "id": "agentic-office",
   "publisher": "local",
   "name": "Agentic Office",
-  "version": "0.8.0",
+  "version": "1.0.0",
   "execution": "trusted-worker",
   "description": "Văn phòng ảo 2.5D hiển thị các agent CLI đang làm gì: đọc, sửa, chạy lệnh, chờ duyệt, giao việc cho subagent.",
   "license": "MIT",

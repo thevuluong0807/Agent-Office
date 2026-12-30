@@ -209,6 +209,7 @@ const ft_uid = (p) => p + Date.now().toString(36) + Math.random().toString(36).s
 function members() {
   const agents = office?.live?.agents ?? []
   const ids = office?.config?.members ?? []
+  if (!ids.length && window.AO_DESKTOP) return agents // desktop app: no picking needed, everyone is in until members are chosen
   return ids.map((id) => agents.find((a) => a.id === id)).filter(Boolean)
 }
 

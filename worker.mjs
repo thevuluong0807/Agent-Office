@@ -6,6 +6,9 @@ import { promisify } from 'node:util'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import os from 'node:os'
+import net from 'node:net'
+import { randomUUID } from 'node:crypto'
+import { buildTasks, readQueues } from './tasks.mjs'
 
 const run = promisify(execFile)
 const SHIM = path.join(os.homedir(), '.config/orca/linux-orca-cli-shim/orca')
@@ -16,8 +19,41 @@ const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'out', '__py
 
 const clip = (s, n) => (typeof s === 'string' && s ? (s.length > n ? s.slice(0, n - 1) + '…' : s) : null)
 
+// The CLI is a Node process per call (~0.35 s CPU); it only forwards one JSON line to the running app's runtime
+// socket, so talk to that socket directly (~10 ms) and keep the CLI as the fallback.
+const RUNTIME = [path.join(os.homedir(), '.config/orca/orca-runtime.json'), path.join(os.homedir(), 'Library/Application Support/orca/orca-runtime.json')]
+async function rpc(method, params) {
+  let meta = null
+  for (const f of RUNTIME) { try { meta = JSON.parse(await fs.readFile(f, 'utf8')); break } catch {} }
+  const ep = meta?.transports?.find((t) => t.kind === 'unix' || t.kind === 'named-pipe')?.endpoint
+  if (!ep || !meta.authToken) throw new Error('no runtime')
+  return await new Promise((resolve, reject) => {
+    const s = net.createConnection(ep), id = randomUUID()
+    let buf = ''
+    const done = (e, r) => { clearTimeout(t); s.destroy(); e ? reject(e) : resolve(r) }
+    const t = setTimeout(() => done(new Error('runtime timeout')), 10000)
+    s.setEncoding('utf8')
+    s.on('connect', () => s.write(JSON.stringify({ id, authToken: meta.authToken, method, params }) + '\n'))
+    s.on('error', (e) => done(e))
+    s.on('close', () => done(new Error('runtime closed')))
+    s.on('data', (c) => {
+      buf += c
+      for (let i; (i = buf.indexOf('\n')) >= 0;) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 1)
+        if (!line.trim()) continue
+        let o; try { o = JSON.parse(line) } catch { return done(new Error('bad runtime frame')) }
+        if (o._keepalive) { t.refresh(); continue }
+        return o.ok === false || !o.result ? done(new Error(o.error?.message ?? 'runtime error')) : done(null, o.result)
+      }
+    })
+  })
+}
+const METHOD = { 'worktree ps': () => ({}), 'terminal list': () => ({}), 'orchestration inbox': (a) => ({ limit: +a[a.indexOf('--limit') + 1] || undefined }) }
+
 // Shim first: on Linux `/usr/bin/orca` is usually the GNOME screen reader, not Orca's CLI.
-async function orca(args) {
+export async function orca(args) {
+  const m = METHOD[args.slice(0, 2).join(' ')]
+  if (m) try { return await rpc(args.slice(0, 2).join('.'), m(args)) } catch {}
   for (const bin of [SHIM, 'orca']) {
     try {
       const { stdout } = await run(bin, [...args, '--json'], { timeout: 10000, maxBuffer: 32 << 20 })
@@ -43,10 +79,11 @@ export function parseTime(s) {
 export function buildLive(ps, terms, inbox, now = Date.now()) {
   const titles = new Map((terms?.terminals ?? []).map((t) => [`${t.tabId}:${t.leafId}`, t.title]))
   const paneOfHandle = new Map((terms?.terminals ?? []).map((t) => [t.handle, `${t.tabId}:${t.leafId}`]))
-  const agents = []
+  const agents = [], prompts = {}
   for (const w of ps?.worktrees ?? []) {
     for (const a of w.agents ?? []) {
       if (a.hasLivePty === false) continue
+      if (a.prompt) prompts[a.paneKey] = a.prompt
       agents.push({
         id: a.paneKey,
         parent: a.parentPaneKey ?? null,
@@ -115,7 +152,7 @@ export function buildLive(ps, terms, inbox, now = Date.now()) {
     })
   }
   messages.sort((a, b) => a.at - b.at)
-  return { agents, messages: messages.slice(-MAX_MESSAGES) }
+  return { agents, messages: messages.slice(-MAX_MESSAGES), prompts }
 }
 
 /** Orca lists only subagents that are running right now. A subagent the office has already shown
@@ -171,12 +208,14 @@ export function mergeLive(text, live, now = Date.now(), untitled = false) {
     return null // half-written or hand-edited: never clobber it
   }
   if (!doc || doc.agenticOffice !== 1) return null
-  live = synthMessages(doc.live, keepIdleSubagents(doc.live?.agents, live), now)
+  const { prompts, queues, ...rest } = live
+  live = synthMessages(doc.live, keepIdleSubagents(doc.live?.agents, rest), now)
+  live.tasks = buildTasks(doc.live?.tasks, live.agents, prompts, queues, now)
   const same = (k) => JSON.stringify(doc.live?.[k] ?? []) === JSON.stringify(live[k] ?? [])
   // A file without `updatedAt` gets stamped once: it tells the editor the file lives on disk (see ft_save).
   // Orca's unsaved files live on disk as untitled(-N).office: `saved: false` stops the editor's auto-save there
   // (saving an untitled file opens Orca's "Save as" dialog, which forces .md).
-  if (same('agents') && same('messages') && doc.live?.updatedAt && (doc.live.saved === false) === untitled) return null
+  if (same('agents') && same('messages') && same('tasks') && doc.live?.updatedAt && (doc.live.saved === false) === untitled) return null
   doc.live = { ...live, updatedAt: now, ...(untitled && { saved: false }) }
   return JSON.stringify(doc, null, 2) + '\n'
 }
@@ -228,6 +267,7 @@ export default async function activate(ctx) {
         lastScan = Date.now()
       }
       const live = buildLive(ps, terms, inbox)
+      live.queues = await readQueues(live.agents, live.prompts).catch(() => ({}))
       // Writes land only on SLOT_MS boundaries of the wall clock; the editor commits its own edits mid-slot
       // (ft_flush), so Orca never sees a disk write while the user's edit is unsaved ("changed on disk" loop).
       await new Promise((r) => setTimeout(r, SLOT_MS - (Date.now() % SLOT_MS)))
